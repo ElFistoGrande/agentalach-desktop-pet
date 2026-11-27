@@ -2,7 +2,8 @@
 // pet's ornamented title fade in inside it, a portal opens under the name and the pet drops out
 // (main.ts runs the drop), then everything but the pet fades away.
 import logoUrl from "./assets/rival-logo.svg";
-import titleUrl from "./assets/title.png";
+import titleTextUrl from "./assets/title-text.png";
+import titleOrnUrl from "./assets/title-ornaments.png";
 import { theme } from "./config";
 
 const I = {
@@ -18,7 +19,8 @@ const I = {
   // timings (seconds from start)
   coneIn: 0, coneInSec: 0.8,
   logoIn: 0.45, textInSec: 0.7,
-  titleIn: 0.75, titleInSec: 0.9,
+  titleIn: 0.7, titleInSec: 0.95, // the lettering: pulses out from the center
+  ornIn: 0.95, ornInSec: 1.05, // the ornaments: same pulse, a beat later
   portalAt: 2.3, // main.ts opens the portal + drops the pet here
   fadeOutAt: 2.75, fadeOutSec: 0.8,
 };
@@ -47,17 +49,25 @@ export async function startIntro(): Promise<Intro> {
   logo.src = logoUrl;
   logo.alt = "";
   logo.style.cssText = `display:block;height:auto;margin-bottom:${I.logoGapPx}px;`;
-  const title = document.createElement("img");
-  title.src = titleUrl;
-  title.alt = theme.intro.title;
-  title.style.cssText = `display:block;width:${Math.round(Math.min(I.titleMaxPx, W * I.titleWidth))}px;height:auto;`;
+  // the title is two same-size layers stacked: the lettering, and the ornaments around it
+  const title = document.createElement("div");
+  title.style.cssText = `position:relative;width:${Math.round(Math.min(I.titleMaxPx, W * I.titleWidth))}px;`;
+  const titleText = document.createElement("img");
+  titleText.src = titleTextUrl;
+  titleText.alt = theme.intro.title;
+  titleText.style.cssText = "display:block;width:100%;height:auto;position:relative;z-index:1;";
+  const titleOrn = document.createElement("img");
+  titleOrn.src = titleOrnUrl;
+  titleOrn.alt = "";
+  titleOrn.style.cssText = "display:block;position:absolute;inset:0;width:100%;height:100%;";
+  title.append(titleOrn, titleText);
   content.append(logo, title);
   root.appendChild(content);
 
   // size the logo off the title's real width, then measure where things ended up
   const titleW = title.getBoundingClientRect().width;
   logo.style.width = `${Math.round(titleW * I.logoWidth)}px`;
-  await Promise.all([logo.decode(), title.decode()].map((p) => p.catch(() => {})));
+  await Promise.all([logo.decode(), titleText.decode(), titleOrn.decode()].map((p) => p.catch(() => {})));
   const titleBottom = title.getBoundingClientRect().bottom;
   const portalY = titleBottom + I.portalGapPx;
 
@@ -96,6 +106,8 @@ export async function startIntro(): Promise<Intro> {
   root.prepend(coneEl);
 
   // choreography
+  // a typed custom property so the reveal radius tweens instead of jumping (throws if already registered)
+  try { CSS.registerProperty({ name: "--reveal", syntax: "<percentage>", inherits: false, initialValue: "0%" }); } catch {}
   const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
   const ms = (s: number) => s * 1000;
   coneEl.animate(
@@ -107,10 +119,28 @@ export async function startIntro(): Promise<Intro> {
     { opacity: 1, transform: "translateY(0)", filter: "blur(0)" },
   ];
   logo.animate(rise, { delay: ms(I.logoIn), duration: ms(I.textInSec), easing: ease, fill: "both" });
-  title.animate(
-    [{ opacity: 0, transform: "translateY(16px) scale(0.96)" }, { opacity: 1, transform: "translateY(0) scale(1)" }],
-    { delay: ms(I.titleIn), duration: ms(I.titleInSec), easing: ease, fill: "both" },
-  );
+  // Each layer fades in from the middle outward (a radial mask whose radius grows) while it
+  // swells slightly past full size and settles back: a pulse leaving the center.
+  const reveal = (el: HTMLElement, delay: number, sec: number) => {
+    el.style.setProperty("--reveal", "0%");
+    const mask = "radial-gradient(ellipse 60% 75% at 50% 45%, #000 var(--reveal), transparent calc(var(--reveal) + 28%))";
+    el.style.setProperty("mask-image", mask);
+    el.style.setProperty("-webkit-mask-image", mask);
+    el.style.transformOrigin = "50% 45%";
+    const opts = { delay: ms(delay), duration: ms(sec), fill: "both" as const };
+    el.animate([{ "--reveal": "-28%" }, { "--reveal": "130%" }], { ...opts, easing: "cubic-bezier(0.3, 0.6, 0.4, 1)" })
+      .finished.then(() => { el.style.removeProperty("mask-image"); el.style.removeProperty("-webkit-mask-image"); });
+    el.animate(
+      [
+        { opacity: 0, transform: "scale(0.92)" },
+        { opacity: 1, transform: "scale(1.035)", offset: 0.55 },
+        { opacity: 1, transform: "scale(1)" },
+      ],
+      { ...opts, easing: "cubic-bezier(0.33, 1, 0.68, 1)" },
+    );
+  };
+  reveal(titleText, I.titleIn, I.titleInSec);
+  reveal(titleOrn, I.ornIn, I.ornInSec);
   root
     .animate([{ opacity: 1 }, { opacity: 0 }], { delay: ms(I.fadeOutAt), duration: ms(I.fadeOutSec), easing: "ease-in-out", fill: "both" })
     .finished.then(() => root.remove());
