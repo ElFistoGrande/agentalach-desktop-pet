@@ -1,0 +1,152 @@
+{
+  "logicTickMs": 1000,
+  "renderFps": 12,
+  "needs": {
+    "ids": [
+      "need_a",
+      "need_b",
+      "need_c"
+    ],
+    "drainHours": 4,
+    "start": 1
+  },
+  "currency": {
+    "baseRatePerMin": 1,
+    "careBonus": 2,
+    "start": 0
+  },
+  "refill": {
+    "cost": 30
+  },
+  "click": {
+    "needId": "need_c",
+    "boost": 0.1,
+    "cooldownSec": 0
+  },
+  "behavior": {
+    "decideEverySec": [
+      3,
+      8
+    ],
+    "walkSpeedPxPerSec": 45,
+    "happyDurationSec": 3,
+    "lowThreshold": 0.3,
+    "lowNeedChance": 0.6,
+    "lowNeedState": {
+      "need_a": "eat",
+      "need_b": "sleep",
+      "need_c": "sulk"
+    },
+    "contentWeights": {
+      "idle": 3,
+      "walk": 5,
+      "sleep": 1,
+      "happy": 1
+    },
+    "edgeMarginPx": 40,
+    "wanderRadiusPx": 160,
+    "dragThresholdPx": 4,
+    "liftSec": 0.12,
+    "landSec": 0.2,
+    "spring": {
+      "stiffness": 420,
+      "damping": 16,
+      "liftScale": 1.12,
+      "liftKick": 3,
+      "landKick": 3
+    },
+    "grabSnapPerSec": 25,
+    "liftHeightPx": 36,
+    "liftRisePerSec": 18,
+    "gravityPxPerSec2": 9000,
+    "swing": {
+      "gain": 0.0011,
+      "maxAngle": 0.6,
+      "stiffness": 90,
+      "damping": 5,
+      "smoothPerSec": 20
+    },
+    "hudFadeSec": 0.18
+  },
+  "offline": {
+    "minSecondsForSummary": 60,
+    "summaryShowSec": 10
+  },
+  "save": {
+    "version": 3,
+    "autosaveSec": 15
+  },
+  "portal": {
+    "minDistPx": 170,
+    "maxDistPx": 320,
+    "sizeScale": 0.85,
+    "squash": 0.3,
+    "openSec": 0.25,
+    "closeSec": 0.18,
+    "catchSlack": 1.3,
+    "dropHeightPx": 150,
+    "exitDelaySec": 0.15,
+    "edgeMarginPx": 60,
+    "snapRadiusPx": 30,
+    "snapPerSec": 22,
+    "gapSec": 0.45,
+    "snapLiftPx": 40
+  },
+  "toss": {
+    "attempts": 3,
+    "spawnMinDistPx": 300,
+    "spawnMarginPx": 90,
+    "appearSec": 0.3,
+    "maxPullPx": 160,
+    "minPullPx": 14,
+    "power": 11,
+    "gravityPxPerSec2": 1500,
+    "spinPerSec": 10,
+    "predictSec": 0.3,
+    "dashSpeed": 40,
+    "catchToleranceX": 22,
+    "catchToleranceY": 20,
+    "maxJumpPx": 140,
+    "minHopPx": 14,
+    "jumpUpSec": 0.3,
+    "catchHoldSec": 1.4,
+    "flashSec": 0.22,
+    "missFadeSec": 0.35,
+    "grabRadiusPx": 22,
+    "springStiffness": 380,
+    "springDamping": 14,
+    "freePullFraction": 0.45,
+    "edgeFullPull": 1.6
+  },
+  "menu": {
+    "slots": 7,
+    "items": [
+      "toss"
+    ],
+    "radiusPx": 82,
+    "slotRadiusPx": 22,
+    "deadZonePx": 26,
+    "openSec": 0.22,
+    "closeSec": 0.12
+  },
+  "particles": {
+    "lifeSec": 1.3,
+    "risePx": 70,
+    "wigglePx": 6,
+    "wiggleHz": 1.6
+  },
+  "snooze": {
+    "minutes": [
+      15,
+      30,
+      60
+    ],
+    "paddingRightPx": 200,
+    "notchSpacingPx": 46,
+    "belowScreenPx": 30
+  },
+  "updates": {
+    "firstCheckSec": 20,
+    "checkEveryMin": 180
+  }
+}

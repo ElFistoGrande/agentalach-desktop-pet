@@ -1,0 +1,91 @@
+// Loads the data packs. Everything theme- or number-specific comes from here.
+import themeJson from "@theme/theme.json";
+import balanceJson from "@data/balance.json";
+
+export type StateId =
+  | "idle" | "walk" | "sleep" | "eat" | "happy" | "sulk" | "lift" | "held" | "land" | "leap" | "catch";
+export type Eyes = "open" | "closed" | "happy" | "sad";
+
+export type Mouth = "smile" | "frown" | "open" | "flat";
+
+export interface Frame {
+  sx?: number; sy?: number; dy?: number; tilt?: number; eyes?: Eyes; mouth?: Mouth; glyph?: string;
+}
+/** Decoration primitive. x/y/sizes are in units of pet size; x from center, y down from body top. */
+export interface Part {
+  type: "ellipse" | "rect" | "ring" | "logo";
+  x: number; y: number; color: string;
+  rx?: number; ry?: number; w?: number; h?: number; r?: number; width?: number; rot?: number;
+  repeat?: number; step?: number; // draw `repeat` copies, each `step` further down
+  logo?: string; alpha?: number; // logo parts: id from theme.logos (w = width), drawn at this opacity
+}
+/** Vector logo: one SVG path (`d` string) in a width×height box. */
+export interface Logo { path: string; width: number; height: number }
+export interface Animation { fps: number; body: string; frames: Frame[]; loop?: boolean; hang?: boolean;
+  outline?: { color: string; width: number } }
+// loop: false = play once and hold the last frame; hang: true = body hangs from pet.grabAnchor (carried);
+// outline = solid border around the whole pet silhouette
+
+export interface PortalStyle {
+  holeCenter: string; holeEdge: string; glow: string; dot: string; dotRadius: number;
+  rings: { color: string; count: number; speed: number; fps: number; alpha: number };
+  beam: { color: string; alpha: number; height: number; spread: number }; // height/spread in portal widths
+}
+
+export interface Theme {
+  name: string;
+  pet: {
+    name: string; size: number; outline: string; shadow: string; headroom: number;
+    hoverOutline?: { color: string; width: number }; // border shown while the cursor is over the pet
+    grabAnchor: { x: number; y: number }; // where the cursor holds the pet (pet-size units, y down from body top)
+    body: { shape: "dome" | "ellipse"; height: number; stroke: string | null };
+    face: {
+      color: string; lineWidth: number; lookShift: number;
+      eyes: { x: number; y: number; rx: number; ry: number };
+      mouth: { y: number; r: number; style: Mouth };
+      cheeks?: { x: number; y: number; rx: number; ry: number; color: string };
+    };
+    parts: Part[];
+  };
+  currency: { name: string; short: string; color: string };
+  needs: Record<string, { name: string; color: string }>;
+  hud: { panel: string; text: string; track: string };
+  logos: Record<string, Logo>;
+  particles: Record<string, { glyph: string; color: string; size: number }>; // floating emotes by event ID
+  token: { color: string; edge: string; shine: string; radius: number; logo: { id: string; color: string; size: number; highlight?: string } };
+  toss: { aimColor: string; flashColor: string };
+  menu: { slotFill: string; slotFillActive: string; ring: string; emptyRing: string; labelBg: string; labelText: string };
+  portal: PortalStyle;
+  snoozePortal: PortalStyle & { label: string; outline: string }; // label = notch text, outline = pet border when snapped
+  states: Record<StateId, { animation: string }>;
+  animations: Record<string, Animation>;
+  text: Record<string, any>;
+}
+
+export const theme = themeJson as unknown as Theme;
+
+const logoPaths: Record<string, Path2D> = {};
+/** Fill a theme logo centered at (0, 0) at the given width, keeping its aspect ratio. */
+export function drawLogo(ctx: CanvasRenderingContext2D, id: string, width: number, color: string) {
+  const l = theme.logos[id];
+  if (!l) return;
+  const path = (logoPaths[id] ??= new Path2D(l.path));
+  const k = width / l.width;
+  ctx.save();
+  ctx.scale(k, k);
+  ctx.translate(-l.width / 2, -l.height / 2);
+  ctx.fillStyle = color;
+  ctx.fill(path);
+  ctx.restore();
+}
+export const balance = balanceJson;
+export const NEED_IDS: string[] = balance.needs.ids;
+
+/** Fill "{key}" placeholders from vars. */
+export function fmt(template: string, vars: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`));
+}
+
+export function pick<T>(list: T[]): T {
+  return list[Math.floor(Math.random() * list.length)];
+}

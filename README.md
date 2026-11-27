@@ -1,0 +1,139 @@
+# Desktop Pet (MVP)
+
+A tiny idle pet that lives at the bottom of your macOS screen in a transparent,
+always-on-top, click-through overlay. Tauri v2 + vanilla TypeScript.
+
+## Install
+
+Download the `.dmg` from the [latest release](https://github.com/IBLabs/agentalach-desktop-pet/releases/latest),
+open it and drag **Desktop Pet** into Applications. The app isn't notarized by Apple yet, so on first
+launch macOS will block it: open **System Settings → Privacy & Security** and click **Open Anyway**
+(or run `xattr -dr com.apple.quarantine "/Applications/Desktop Pet.app"`). You only do this once.
+
+After that the pet **updates itself**: it checks for a new release shortly after launch and every
+few hours (`updates` in `balance.json`), downloads it in the background, and restarts into it the
+next time you're not interacting with it. Your save is kept.
+
+## Develop
+
+```sh
+npm install
+npm run tauri dev
+```
+
+The pet lives in the menu bar (no Dock icon). Click the pet to pet it. Drag it to
+move it somewhere out of the way: it stays there (saved) and only wanders
+`wanderRadiusPx` around that spot.
+While you hold it, a portal opens nearby: drop it in (aim the shadow at the portal)
+and it falls out of a second portal somewhere else on screen. Portal colors live in
+the theme (`portal`), sizes and timings in `data/balance.json` (`portal`). Use the
+tray menu to see stats, refill needs, or quit.
+
+## Folder layout
+
+```
+data/balance.json        all numbers: drain time, income rate, care bonus, costs, cooldowns, behavior weights
+themes/<name>/theme.json all theme content: names, colors, animations, flavor text
+src/
+  config.ts   loads the theme + balance packs (generic types only)
+  sim.ts      pure game logic: closed-form time advance, refill, petting, state choice
+  save.ts     load/save + saveVersion migrations
+  render.ts   draws the pet, HUD and speech bubble from theme animation frames
+  main.ts     wiring: 1 Hz logic tick, low-fps render loop, hover click-through, tray, offline summary
+src-tauri/src/lib.rs     overlay window, tray menu, save-file I/O (no game or theme knowledge)
+```
+
+The code only knows generic IDs: needs `need_a`/`need_b`/`need_c`, states
+`idle walk sleep eat happy sulk`, and whatever animation IDs the theme defines.
+Every visible word, color and animation comes from the theme.
+
+### How it works
+
+- **Needs** each drain linearly from 1 to 0 over `needs.drainHours`.
+- **Income** = `baseRatePerMin × (1 + averageNeed × careBonus)`. Because needs drain
+  linearly, `sim.advance(dt)` integrates this exactly. The same function handles a
+  1-second tick, a laptop sleep, or a week offline.
+- **Offline:** the save stores `lastSeen`. On launch the elapsed time goes through
+  `advance()` once, and a "while you were away" bubble appears.
+- **Behavior:** every few seconds the pet picks a state. If a need is below
+  `lowThreshold`, the pet usually reacts to it using `lowNeedState` (e.g. low
+  `need_b` → `sleep`). Otherwise it picks by `contentWeights`.
+- **Click-through:** the window ignores the mouse until the cursor is over the
+  pet (checked every 50 ms), then it accepts clicks.
+- **Save:** `~/Library/Application Support/dev.local.desktop-pet/save.json`.
+  The game autosaves and also saves on refill and quit. To change the save format,
+  bump `save.version` in `balance.json` and add a step to `migrations` in `src/save.ts`.
+
+## Token toss (minigame)
+
+A token appears somewhere on screen (right-click the pet → first pie-menu slot, or tray menu → "Toss a token"). Press on it, pull back
+like a slingshot (a dashed arc previews the throw) and let go. If the arc passes close to the pet,
+or a bit above it, the pet times a leap to catch it mid-air, then flashes orange and smiles. Three
+tries per token. Look: `token` / `toss` in the theme; physics and tolerances: `toss` in `balance.json`.
+
+## Pie menu
+
+Hold right-click on the pet: 7 slots fan out around it. Move onto a slot and release to pick it;
+releasing in the middle or on an empty (dashed) slot does nothing. Slot actions are generic IDs in
+`balance.json` (`menu.items`, currently just `"toss"` in slot 1); colors are `menu` in the theme.
+
+## Snooze portal
+
+While you drag the pet, a red portal opens in the bottom-right corner with three notches above it
+(15m / 30m / 1h — higher notch = longer). Snap the pet to a notch and let go: it falls in and is
+gone until the snooze ends, then drops back out of a portal above its old spot. The wake-up time
+is saved, so it survives quitting. Durations and layout: `snooze` in `balance.json`; look and notch
+labels: `snoozePortal` and `text.snoozeNotches` in the theme.
+
+## Creating a new theme
+
+1. Copy `themes/default` to `themes/<your-theme>`.
+2. Edit `theme.json`:
+   - `pet`: name, size (px), accent `outline` color, `shadow`, and `headroom` (space above the body for hats).
+     `grabAnchor` is the point the cursor holds when you carry the pet (same units as `parts`).
+     `hoverOutline: { color, width }` draws a border around the pet while you hover it.
+     - `body`: `shape` (`dome` | `ellipse`), `height` (relative to width), optional `stroke` color.
+     - `face`: color, line width, `eyes`/`mouth`/`cheeks` positions and sizes.
+     - `parts`: decorations drawn in list order, made of `ellipse`, `rect` and `ring` primitives.
+       Use `repeat` + `step` to stack copies. Coordinates are in units of pet size:
+       `x` from the center, `y` down from the top of the body (negative = above the head).
+       The default theme draws its hat and side curls this way.
+   - `currency`: display name, short suffix and color.
+   - `needs`: a display name and bar color for each of `need_a`, `need_b` and `need_c`.
+   - `states`: map each state (`idle`, `walk`, `sleep`, `eat`, `happy`, `sulk`) to an animation ID.
+   - `animations`: for each ID, set `fps`, `body` color, `frames` and optionally `loop: false`
+     (play once and hold the last frame, for one-shot reactions).
+     Set `hang: true` for carried animations: the body then hangs from `grabAnchor`
+     (stretch pulls the feet down and `tilt` swings around the anchor).
+     Add `outline: { color, width }` to draw a border around the whole pet (used while lifted). Each frame can set
+     `sx`/`sy` (squash and stretch), `dy` (hop), `tilt` (radians),
+     `eyes` (`open` | `closed` | `happy` | `sad`), `mouth` (`smile` | `frown` | `open` | `flat`) and an optional `glyph` (text or emoji next to the pet).
+   - `text`: flavor lines and templates. `{placeholders}` are filled in by the code.
+     Keep the placeholder names.
+3. Run with the theme:
+
+   ```sh
+   PET_THEME=<your-theme> npm run tauri dev
+   ```
+
+   You can also replace the contents of `themes/default`. No code changes are needed.
+
+To rebalance the game, edit `data/balance.json`.
+
+## Releasing a new version
+
+1. Bump `version` in `src-tauri/tauri.conf.json` (and `package.json` / `Cargo.toml` to match).
+2. Commit, then `git tag v0.2.0 && git push --follow-tags`.
+
+The `release` GitHub Action builds a universal (Apple Silicon + Intel) app, signs the update with the
+updater key (`TAURI_SIGNING_PRIVATE_KEY` repo secret; the public half is `plugins.updater.pubkey`
+in `tauri.conf.json`) and publishes the release plus `latest.json`, which installed pets poll.
+If the save format changed, add a migration in `src/save.ts`, as old saves will be upgraded on launch.
+Never lose the private key: without it, installed copies can't verify new updates.
+
+## Dev notes
+
+- `PET_DEV_POPUP_MENU=1 npm run tauri dev` opens the tray menu automatically
+  4 seconds after launch, so you can screenshot it without clicking.
+- To test offline progress, quit the app, subtract some time from `lastSeen` in
+  the save file, and launch again.

@@ -1,0 +1,495 @@
+{
+  "name": "Default Blob",
+  "pet": {
+    "name": "Mochi",
+    "size": 66,
+    "outline": "#14203f",
+    "shadow": "rgba(20,32,63,0.28)",
+    "headroom": 0.45,
+    "grabAnchor": {
+      "x": 0,
+      "y": 0.04
+    },
+    "hoverOutline": {
+      "color": "#ffffff",
+      "width": 2.5
+    },
+    "body": {
+      "shape": "dome",
+      "height": 0.8,
+      "stroke": "rgba(20,32,63,0.35)"
+    },
+    "face": {
+      "color": "#14203f",
+      "lineWidth": 0.026,
+      "lookShift": 0.03,
+      "eyes": {
+        "x": 0.112,
+        "y": 0.264,
+        "rx": 0.03,
+        "ry": 0.045
+      },
+      "mouth": {
+        "y": 0.33,
+        "r": 0.06,
+        "style": "smile"
+      },
+      "cheeks": {
+        "x": 0.207,
+        "y": 0.383,
+        "rx": 0.065,
+        "ry": 0.03,
+        "color": "#f3aeae"
+      }
+    },
+    "parts": [
+      {
+        "type": "ring",
+        "x": -0.334,
+        "y": 0.056,
+        "rx": 0.034,
+        "width": 0.014,
+        "color": "#14203f",
+        "repeat": 4,
+        "step": 0.05
+      },
+      {
+        "type": "ring",
+        "x": 0.334,
+        "y": 0.056,
+        "rx": 0.034,
+        "width": 0.014,
+        "color": "#14203f",
+        "repeat": 4,
+        "step": 0.05
+      },
+      {
+        "type": "rect",
+        "x": -0.015,
+        "y": -0.21,
+        "w": 0.495,
+        "h": 0.42,
+        "r": 0.09,
+        "rot": -0.04,
+        "color": "#14203f"
+      },
+      {
+        "type": "rect",
+        "x": -0.012,
+        "y": -0.111,
+        "w": 0.5,
+        "h": 0.085,
+        "rot": -0.04,
+        "color": "#2c3b70"
+      },
+      {
+        "type": "logo",
+        "logo": "mark",
+        "x": -0.015,
+        "y": -0.27,
+        "w": 0.13,
+        "rot": -0.04,
+        "color": "#ffffff",
+        "alpha": 0.3
+      },
+      {
+        "type": "ellipse",
+        "x": 0,
+        "y": -0.02,
+        "rx": 0.47,
+        "ry": 0.065,
+        "rot": -0.04,
+        "color": "#14203f"
+      }
+    ]
+  },
+  "currency": {
+    "name": "coins",
+    "short": "c",
+    "color": "#f5c542"
+  },
+  "needs": {
+    "need_a": {
+      "name": "Hunger",
+      "color": "#ff8a5b"
+    },
+    "need_b": {
+      "name": "Energy",
+      "color": "#5bc0ff"
+    },
+    "need_c": {
+      "name": "Affection",
+      "color": "#ff6fb5"
+    }
+  },
+  "hud": {
+    "panel": "rgba(20,20,30,0.75)",
+    "text": "#ffffff",
+    "track": "rgba(255,255,255,0.18)"
+  },
+  "states": {
+    "idle": {
+      "animation": "bob"
+    },
+    "walk": {
+      "animation": "waddle"
+    },
+    "sleep": {
+      "animation": "snooze"
+    },
+    "eat": {
+      "animation": "munch"
+    },
+    "happy": {
+      "animation": "bounce"
+    },
+    "sulk": {
+      "animation": "pout"
+    },
+    "held": {
+      "animation": "dangle"
+    },
+    "lift": {
+      "animation": "startle"
+    },
+    "land": {
+      "animation": "plop"
+    },
+    "leap": {
+      "animation": "leap"
+    },
+    "catch": {
+      "animation": "chomp"
+    }
+  },
+  "animations": {
+    "bob": {
+      "fps": 2,
+      "body": "#f6f4ee",
+      "frames": [
+        {
+          "sy": 1.0,
+          "eyes": "open"
+        },
+        {
+          "sy": 0.95,
+          "sx": 1.03,
+          "eyes": "open"
+        }
+      ]
+    },
+    "waddle": {
+      "fps": 6,
+      "body": "#f6f4ee",
+      "frames": [
+        {
+          "dy": 0,
+          "tilt": -0.08,
+          "eyes": "open"
+        },
+        {
+          "dy": -4,
+          "eyes": "open"
+        },
+        {
+          "dy": 0,
+          "tilt": 0.08,
+          "eyes": "open"
+        },
+        {
+          "dy": -4,
+          "eyes": "open"
+        }
+      ]
+    },
+    "snooze": {
+      "fps": 1,
+      "body": "#ebe8df",
+      "frames": [
+        {
+          "sy": 0.85,
+          "sx": 1.08,
+          "eyes": "closed",
+          "glyph": "z",
+          "mouth": "flat"
+        },
+        {
+          "sy": 0.8,
+          "sx": 1.1,
+          "eyes": "closed",
+          "glyph": "zZ",
+          "mouth": "flat"
+        }
+      ]
+    },
+    "munch": {
+      "fps": 4,
+      "body": "#fbf9f3",
+      "frames": [
+        {
+          "sy": 0.92,
+          "eyes": "happy",
+          "glyph": "🍙",
+          "mouth": "open"
+        },
+        {
+          "sy": 1.02,
+          "eyes": "open",
+          "glyph": "🍙",
+          "mouth": "smile"
+        }
+      ]
+    },
+    "bounce": {
+      "fps": 6,
+      "body": "#ffffff",
+      "frames": [
+        {
+          "dy": 0,
+          "sy": 0.9,
+          "sx": 1.08,
+          "eyes": "happy"
+        },
+        {
+          "dy": -12,
+          "sy": 1.08,
+          "eyes": "happy"
+        },
+        {
+          "dy": -6,
+          "eyes": "happy"
+        }
+      ]
+    },
+    "pout": {
+      "fps": 1,
+      "body": "#e6e3da",
+      "frames": [
+        {
+          "sy": 0.9,
+          "eyes": "sad",
+          "glyph": "…",
+          "mouth": "frown"
+        },
+        {
+          "sy": 0.88,
+          "eyes": "sad",
+          "glyph": "…",
+          "mouth": "frown"
+        }
+      ]
+    },
+    "dangle": {
+      "fps": 1,
+      "body": "#f6f4ee",
+      "frames": [
+        {
+          "sx": 0.9,
+          "sy": 1.14,
+          "eyes": "open",
+          "mouth": "open"
+        }
+      ],
+      "hang": true,
+      "outline": {
+        "color": "#335cd9",
+        "width": 3
+      }
+    },
+    "startle": {
+      "fps": 12,
+      "loop": false,
+      "body": "#f6f4ee",
+      "frames": [
+        {
+          "sx": 0.94,
+          "sy": 1.08,
+          "eyes": "open",
+          "mouth": "open",
+          "glyph": "!"
+        }
+      ],
+      "hang": true,
+      "outline": {
+        "color": "#335cd9",
+        "width": 3
+      }
+    },
+    "plop": {
+      "fps": 12,
+      "loop": false,
+      "body": "#f6f4ee",
+      "frames": [
+        {
+          "sx": 1.12,
+          "sy": 0.86,
+          "eyes": "closed",
+          "mouth": "flat"
+        },
+        {
+          "eyes": "happy",
+          "mouth": "smile"
+        }
+      ]
+    },
+    "leap": {
+      "fps": 12,
+      "body": "#f6f4ee",
+      "frames": [
+        {
+          "sx": 0.9,
+          "sy": 1.12,
+          "eyes": "open",
+          "mouth": "open"
+        }
+      ]
+    },
+    "chomp": {
+      "fps": 6,
+      "body": "#fff7ec",
+      "frames": [
+        {
+          "sx": 1.06,
+          "sy": 0.95,
+          "eyes": "happy",
+          "mouth": "smile",
+          "glyph": "♪"
+        },
+        {
+          "sx": 0.98,
+          "sy": 1.03,
+          "eyes": "happy",
+          "mouth": "smile",
+          "glyph": "♪"
+        }
+      ]
+    }
+  },
+  "text": {
+    "click": [
+      "Hehe!",
+      "Again!",
+      "♥ ♥ ♥",
+      "That tickles!"
+    ],
+    "clickCooldown": "Give me a sec…",
+    "refilled": "Ahh, much better!",
+    "refillTooPoor": "Not enough {currency}",
+    "awayTitle": "While you were away ({time}):",
+    "awayEarned": "+{amount} {currency}",
+    "awayNeed": "{name} {from}% → {to}%",
+    "trayCurrency": "{amount} {currency}  (×{mult})",
+    "trayNeed": "{name}: {pct}%",
+    "trayState": "{pet} is {state}",
+    "stateNames": {
+      "idle": "chilling",
+      "walk": "wandering",
+      "sleep": "napping",
+      "eat": "snacking",
+      "happy": "happy",
+      "sulk": "sulking",
+      "held": "being carried",
+      "lift": "being picked up",
+      "land": "landing",
+      "leap": "leaping",
+      "catch": "having fun"
+    },
+    "refillAction": "Feed & pamper ({cost} {currency})",
+    "quitAction": "Quit",
+    "tossAction": "Toss a {token}",
+    "tokenName": "token",
+    "tossCatch": [
+      "Got it!",
+      "Wheee!",
+      "Again, again!",
+      "Yum!"
+    ],
+    "snoozeNotches": [
+      "15m",
+      "30m",
+      "1h"
+    ],
+    "traySnoozing": "{pet} is snoozing ({left} left)",
+    "wakeAction": "Wake {pet} up"
+  },
+  "portal": {
+    "holeCenter": "#06123f",
+    "holeEdge": "#2448c4",
+    "glow": "#9db8ff",
+    "dot": "#ffffff",
+    "dotRadius": 3.5,
+    "rings": {
+      "color": "#a9c1ff",
+      "count": 4,
+      "speed": 0.5,
+      "fps": 12,
+      "alpha": 0.7
+    },
+    "beam": {
+      "color": "#9db8ff",
+      "alpha": 0.45,
+      "height": 1.4,
+      "spread": 1.15
+    }
+  },
+  "token": {
+    "color": "#f7c948",
+    "edge": "#c98a1a",
+    "shine": "#fff4c9",
+    "radius": 13,
+    "logo": {
+      "id": "mark",
+      "color": "#c98a1a",
+      "size": 1.05,
+      "highlight": "rgba(255,244,201,0.8)"
+    }
+  },
+  "toss": {
+    "aimColor": "#ffffff",
+    "flashColor": "#ff9a2e"
+  },
+  "menu": {
+    "slotFill": "rgba(0,0,0,0.38)",
+    "slotFillActive": "rgba(0,0,0,0.62)",
+    "ring": "rgba(255,255,255,0.85)",
+    "emptyRing": "rgba(255,255,255,0.45)",
+    "labelBg": "rgba(20,20,30,0.85)",
+    "labelText": "#ffffff"
+  },
+  "logos": {
+    "mark": {
+      "path": "M60.509 27.0919C60.509 12.2785 48.2205 0.32666 33.5753 0.32666H18.2569V18.1702H0.75V36.0137H18.2569V53.8572H0.75V71.8691H18.9302V53.8572H32.7707L40.4771 71.8691H60.3406L49.2625 46.5851C55.9589 42.1276 60.509 35.8841 60.509 27.0919ZM18.9302 18.1702H33.5753C38.2887 18.1702 42.3288 22.3786 42.3288 27.0919C42.3288 31.8053 38.2887 36.0137 33.5753 36.0137H18.9302V18.1702Z",
+      "width": 61,
+      "height": 72
+    }
+  },
+  "particles": {
+    "pet": {
+      "glyph": "♥",
+      "color": "#ff5f9e",
+      "size": 18
+    }
+  },
+  "snoozePortal": {
+    "holeCenter": "#2a0306",
+    "holeEdge": "#b3262b",
+    "glow": "#ff8a8a",
+    "dot": "#ffffff",
+    "dotRadius": 3.5,
+    "rings": {
+      "color": "#ffb0b0",
+      "count": 4,
+      "speed": 0.5,
+      "fps": 12,
+      "alpha": 0.7
+    },
+    "beam": {
+      "color": "#ff5a5a",
+      "alpha": 0.85,
+      "height": 5.5,
+      "spread": 1.0
+    },
+    "label": "#ffffff",
+    "outline": "#e5383b"
+  }
+}

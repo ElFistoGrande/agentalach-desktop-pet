@@ -1,0 +1,86 @@
+// Pure game logic. Time advances analytically, so 1s ticks and 8h offline gaps use the same math.
+import { balance, NEED_IDS, StateId } from "./config";
+
+export interface GameState {
+  saveVersion: number;
+  needs: Record<string, number>; // 0..1
+  currency: number;
+  lastSeen: number; // epoch ms
+  lastClickAt: number; // epoch ms
+  place: { x: number; y: number } | null; // where the user dropped the pet (CSS px), null = default
+  snoozeUntil: number; // epoch ms; while in the future the pet is away (snoozing), 0 = awake
+}
+
+export function newGame(now: number): GameState {
+  return {
+    saveVersion: balance.save.version,
+    needs: Object.fromEntries(NEED_IDS.map((id) => [id, balance.needs.start])),
+    currency: balance.currency.start,
+    lastSeen: now,
+    lastClickAt: 0,
+    place: null,
+    snoozeUntil: 0,
+  };
+}
+
+const drainPerSec = 1 / (balance.needs.drainHours * 3600);
+
+/** ∫₀ᵗ max(0, n0 − r·s) ds */
+function needIntegral(n0: number, r: number, t: number): number {
+  const tEmpty = n0 / r;
+  return t <= tEmpty ? n0 * t - (r * t * t) / 2 : (n0 * n0) / (2 * r);
+}
+
+export function multiplier(s: GameState): number {
+  return 1 + averageNeed(s) * balance.currency.careBonus;
+}
+
+export function averageNeed(s: GameState): number {
+  return NEED_IDS.reduce((sum, id) => sum + s.needs[id], 0) / NEED_IDS.length;
+}
+
+/**
+ * Advance the game by dtSec. Income rate is baseRate × (1 + avgNeed(t) × careBonus);
+ * needs drain linearly, so the integral is closed-form. Returns currency earned.
+ */
+export function advance(s: GameState, dtSec: number): number {
+  if (dtSec <= 0) return 0;
+  let avgIntegral = 0;
+  for (const id of NEED_IDS) {
+    avgIntegral += needIntegral(s.needs[id], drainPerSec, dtSec) / NEED_IDS.length;
+    s.needs[id] = Math.max(0, s.needs[id] - drainPerSec * dtSec);
+  }
+  const perSec = balance.currency.baseRatePerMin / 60;
+  const earned = perSec * (dtSec + balance.currency.careBonus * avgIntegral);
+  s.currency += earned;
+  return earned;
+}
+
+export function refill(s: GameState): boolean {
+  if (s.currency < balance.refill.cost) return false;
+  s.currency -= balance.refill.cost;
+  for (const id of NEED_IDS) s.needs[id] = 1;
+  return true;
+}
+
+/** Returns false while on cooldown. */
+export function pet(s: GameState, now: number): boolean {
+  if (now - s.lastClickAt < balance.click.cooldownSec * 1000) return false;
+  s.lastClickAt = now;
+  const id = balance.click.needId;
+  s.needs[id] = Math.min(1, s.needs[id] + balance.click.boost);
+  return true;
+}
+
+/** Choose the next behavior state from need thresholds plus randomness. */
+export function chooseState(s: GameState): StateId {
+  const b = balance.behavior;
+  const lowest = NEED_IDS.reduce((a, id) => (s.needs[id] < s.needs[a] ? id : a));
+  if (s.needs[lowest] < b.lowThreshold && Math.random() < b.lowNeedChance) {
+    return (b.lowNeedState as Record<string, StateId>)[lowest] ?? "sulk";
+  }
+  const weights = Object.entries(b.contentWeights) as [StateId, number][];
+  let roll = Math.random() * weights.reduce((t, [, w]) => t + w, 0);
+  for (const [state, w] of weights) if ((roll -= w) < 0) return state;
+  return "idle";
+}

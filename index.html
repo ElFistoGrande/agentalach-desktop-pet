@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+      /* never show text/element selection or drag ghosts on the overlay */
+      * { -webkit-user-select: none; user-select: none; -webkit-user-drag: none; -webkit-tap-highlight-color: transparent; }
+      ::selection { background: transparent; }
+      body.debug { outline: 4px dashed #ff3b6b; outline-offset: -4px; }
+      canvas { position: absolute; left: 0; top: 0; will-change: transform; }
+    </style>
+  </head>
+  <body>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
