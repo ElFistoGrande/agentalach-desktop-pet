@@ -17,6 +17,7 @@ struct Tray {
     refill: MenuItem<Wry>,
     toss: MenuItem<Wry>,
     wake: MenuItem<Wry>,
+    update: MenuItem<Wry>,
     quit: MenuItem<Wry>,
 }
 
@@ -50,6 +51,8 @@ fn update_tray(
     toss: String,
     wake: String,
     wake_enabled: bool,
+    update: String,
+    update_enabled: bool,
     quit: String,
 ) -> Result<(), String> {
     // Menu labels treat '&' as a mnemonic marker; escape so theme text shows verbatim.
@@ -67,6 +70,10 @@ fn update_tray(
     t.wake
         .set_enabled(wake_enabled)
         .map_err(|e| e.to_string())?;
+    t.update.set_text(esc(&update)).map_err(|e| e.to_string())?;
+    t.update
+        .set_enabled(update_enabled)
+        .map_err(|e| e.to_string())?;
     t.quit.set_text(esc(&quit)).map_err(|e| e.to_string())
 }
 
@@ -82,8 +89,10 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
     let refill = MenuItem::with_id(app, "refill", "Refill", true, None::<&str>)?;
     let toss = MenuItem::with_id(app, "toss", "Toss", true, None::<&str>)?;
     let wake = MenuItem::with_id(app, "wake", "Wake up", false, None::<&str>)?;
+    let update = MenuItem::with_id(app, "update", "Check for Updates…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
+    let sep2 = PredefinedMenuItem::separator(app)?;
     let dev = if cfg!(debug_assertions) { Some(dev_menu(app)?) } else { None };
 
     let mut items: Vec<&dyn IsMenuItem<Wry>> =
@@ -92,6 +101,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
     if let Some(dev) = &dev {
         items.push(dev);
     }
+    items.extend([&sep2 as &dyn IsMenuItem<Wry>, &update]);
     items.push(&quit);
     let menu = Menu::with_items(app, &items)?;
 
@@ -109,6 +119,9 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
             }
             "wake" => {
                 let _ = app.emit("tray-wake", ());
+            }
+            "update" => {
+                let _ = app.emit("tray-update", ());
             }
             id if id.starts_with("dev:") => {
                 let _ = app.emit("dev", &id["dev:".len()..]);
@@ -132,6 +145,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
         refill,
         toss,
         wake,
+        update,
         quit,
     })
 }

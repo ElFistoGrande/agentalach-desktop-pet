@@ -1,26 +1,61 @@
 // Auto-update: checks GitHub Releases (endpoint in tauri.conf.json), downloads a newer signed build
 // in the background, and restarts into it at a quiet moment (after the game is saved).
+// The tray's "Check for Updates" runs the same check on demand and restarts right away.
 import { check, Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { balance } from "./config";
 
 const U = balance.updates;
 let ready: Update | null = null;
-let checking = false;
+let inflight: Promise<boolean> | null = null; // resolves false if the check failed
+let found: ((version: string) => void) | null = null;
 
-async function poll() {
-  if (ready || checking || import.meta.env.DEV) return; // dev builds never update themselves
-  checking = true;
-  try {
-    const update = await check();
-    if (update) {
-      await update.download();
-      ready = update;
+function poll(): Promise<boolean> {
+  if (ready || import.meta.env.DEV) return Promise.resolve(true); // dev builds never update themselves
+  inflight ??= (async () => {
+    try {
+      const update = await check();
+      if (update) {
+        found?.(update.version);
+        await update.download();
+        ready = update;
+      }
+      return true;
+    } catch (e) {
+      console.warn("update check failed", e); // offline etc.: try again next time
+      return false;
+    } finally {
+      inflight = null;
     }
+  })();
+  return inflight;
+}
+
+export type CheckResult = { status: "dev" | "none" | "failed" } | { status: "installing"; version: string };
+
+/**
+ * Check now (from the tray). `onFound` fires as soon as a newer version is known, before the
+ * download. If one is ready, installs it and restarts shortly after returning (game saved first).
+ */
+export async function checkNow(save: () => Promise<void>, onFound: (version: string) => void): Promise<CheckResult> {
+  if (import.meta.env.DEV) return { status: "dev" };
+  found = onFound;
+  const ok = await poll().finally(() => (found = null));
+  if (!ok) return { status: "failed" };
+  if (!ready) return { status: "none" };
+  const u = ready;
+  ready = null;
+  setTimeout(() => install(u, save), 1500); // let the pet say it first
+  return { status: "installing", version: u.version };
+}
+
+async function install(u: Update, save: () => Promise<void>) {
+  try {
+    await save();
+    await u.install();
+    await relaunch();
   } catch (e) {
-    console.warn("update check failed", e); // offline etc.: try again next time
-  } finally {
-    checking = false;
+    console.warn("update install failed", e);
   }
 }
 
@@ -32,12 +67,6 @@ export function startUpdates(busy: () => boolean, save: () => Promise<void>) {
     if (!ready || busy()) return;
     const u = ready;
     ready = null;
-    try {
-      await save();
-      await u.install();
-      await relaunch();
-    } catch (e) {
-      console.warn("update install failed", e);
-    }
+    await install(u, save);
   }, 5000);
 }

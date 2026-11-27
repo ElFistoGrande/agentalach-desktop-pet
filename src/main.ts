@@ -5,7 +5,8 @@ import { cursorPosition, getCurrentWindow } from "@tauri-apps/api/window";
 import { balance, fmt, NEED_IDS, pick, StateId, theme } from "./config";
 import { advance, chooseState, GameState, multiplier, pet, refill } from "./sim";
 import { loadGame, saveGame } from "./save";
-import { startUpdates } from "./updater";
+import { checkNow, startUpdates } from "./updater";
+import { getVersion } from "@tauri-apps/api/app";
 import { startIntro } from "./intro";
 import { boardActive, boardBusy, compose, openFeed, overBoard, startBoard, stepBoard } from "./board";
 import { drawMenu, hoveredSlot, openMenu, PieMenu, slotAction, stepMenu } from "./menu";
@@ -330,6 +331,8 @@ function drawNotchLabel(x: number, y: number, text: string, amount: number, focu
 // ---- token toss minigame ------------------------------------------------------------------
 const TB = balance.toss;
 let menu: PieMenu | null = null; // right-click pie menu around the pet
+let menuPress = { button: 2, x: 0, y: 0, at: 0 };
+const MENU_TAP_MS = 350, MENU_TAP_PX = 6; // the press that opened it: hold-release vs. click
 let token: Token | null = null;
 let aim: Aim | null = null; // pulling the token back, slingshot style
 // A planned leap to meet the token in the air; peaks exactly when the token arrives.
@@ -735,11 +738,13 @@ window.addEventListener("contextmenu", (e) => e.preventDefault()); // no browser
 canvas.addEventListener("mousedown", (e) => {
   e.preventDefault();
   if (transit || leap || drag || aim || !overPet(e.clientX, e.clientY)) return;
-  if (e.button === 2) {
-    // right button: pie menu centered on the pet's body; release over a slot to pick it
+  if (e.button === 2 || (e.button === 0 && e.ctrlKey)) {
+    // right button (or ctrl-click): pie menu centered on the pet's body; release over a slot to
+    // pick it, or release without moving and it stays open to click one
     const p = theme.pet;
     menu = openMenu({ x: petState.x, y: petState.groundY - FOOT_PAD - petState.air - p.size * p.body.height * 0.5 });
     menu.cursor = { x: e.clientX, y: e.clientY };
+    menuPress = { button: e.button, x: e.clientX, y: e.clientY, at: performance.now() };
     return;
   }
   if (e.button !== 0 || menu) return;
@@ -750,6 +755,28 @@ canvas.addEventListener("mousedown", (e) => {
   setState("lift", B.liftSec);
   kickSpring(SP.liftScale, SP.liftKick);
 });
+
+// An open (clicked, not held) pie menu takes the next click: on a slot picks it, anywhere else closes.
+window.addEventListener("mousedown", (e) => {
+  if (!menu || !menu.sticky || menu.closing) return;
+  e.preventDefault();
+  e.stopPropagation();
+  menu.cursor = { x: e.clientX, y: e.clientY };
+  pickSlot(slotAction(hoveredSlot(menu)));
+}, true);
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && menu && !menu.closing) pickSlot("");
+});
+
+function pickSlot(action: string) {
+  if (!menu) return;
+  menu.closing = true;
+  document.body.style.cursor = "default";
+  if (action === "toss") startToss();
+  else if (action === "board") compose();
+  else if (action === "refill") feedPet();
+  else if (action === "feed") openFeed();
+}
 
 // Token: press on it, pull back, let go to launch (capture phase so it wins over the pet).
 window.addEventListener("mousedown", (e) => {
@@ -789,14 +816,13 @@ window.addEventListener("mousemove", (e) => {
 });
 
 window.addEventListener("mouseup", (e) => {
-  if (e.button === 2 && menu && !menu.closing) {
-    const action = slotAction(hoveredSlot(menu));
-    menu.closing = true;
-    document.body.style.cursor = "default";
-    if (action === "toss") startToss();
-    else if (action === "board") compose();
-    else if (action === "refill") feedPet();
-    else if (action === "feed") openFeed();
+  if (menu && !menu.closing && !menu.sticky && e.button === menuPress.button) {
+    const slot = hoveredSlot(menu);
+    const tap = performance.now() - menuPress.at < MENU_TAP_MS && Math.hypot(e.clientX - menuPress.x, e.clientY - menuPress.y) < MENU_TAP_PX;
+    if (tap || slot === null) {
+      menu.sticky = true; // a click, not a hold: keep it open and let the next click choose
+      document.body.style.cursor = "default";
+    } else pickSlot(slotAction(slot));
     return;
   }
   if (e.button !== 0) return;
@@ -845,6 +871,8 @@ window.addEventListener("mouseup", (e) => {
 });
 
 // ---- tray ---------------------------------------------------------------------
+const appVersion = await getVersion().catch(() => "?");
+let updateChecking = false;
 function updateTray() {
   const vars = { currency: theme.currency.name, cost: balance.refill.cost };
   invoke("update_tray", {
@@ -860,6 +888,8 @@ function updateTray() {
     toss: fmt(T.tossAction, { token: T.tokenName }),
     wake: fmt(T.wakeAction, { pet: theme.pet.name }),
     wakeEnabled: isSnoozing(),
+    update: updateChecking ? T.updateChecking : fmt(T.updateAction, { version: appVersion }),
+    updateEnabled: !updateChecking,
     quit: T.quitAction,
   });
 }
@@ -877,6 +907,18 @@ function feedPet() {
 await listen("tray-refill", feedPet);
 
 await listen("tray-toss", () => startToss());
+await listen("tray-update", async () => {
+  if (updateChecking) return;
+  updateChecking = true;
+  updateTray();
+  const r = await checkNow(() => saveGame(game, Date.now()), (version) => say([fmt(T.updateFound, { version })], 4));
+  updateChecking = r.status === "installing"; // stays greyed out until the restart
+  updateTray();
+  if (r.status === "none") say([fmt(T.updateNone, { version: appVersion })], 3);
+  else if (r.status === "failed") say([T.updateFailed], 3);
+  else if (r.status === "dev") say([T.updateDev], 3);
+  else if (r.status === "installing") say([fmt(T.updateInstalling, { version: r.version })], 3);
+});
 await listen("tray-wake", () => {
   if (isSnoozing() && !transit) wakeUp(); // changed your mind: bring it back now
   updateTray();

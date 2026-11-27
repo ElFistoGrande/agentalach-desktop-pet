@@ -404,6 +404,13 @@
     },
     "refillAction": "Feed & pamper ({cost} {currency})",
     "quitAction": "Quit",
+    "updateAction": "Check for Updates… (v{version})",
+    "updateChecking": "Checking for Updates…",
+    "updateFound": "יש גירסה חדשה ({version})! מוריד…",
+    "updateInstalling": "מתעדכן ל־{version}, תיכף חוזר",
+    "updateNone": "אני כבר הכי חדש (v{version})",
+    "updateFailed": "אוי וויי, לא הצלחתי לבדוק עדכונים",
+    "updateDev": "גירסת פיתוח לא מתעדכנת",
     "tossAction": "Toss a {token}",
     "tokenName": "token",
     "tossCatch": [

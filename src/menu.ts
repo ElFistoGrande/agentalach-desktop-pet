@@ -1,4 +1,5 @@
-// Radial (pie) menu: hold right-click on the pet, move onto a slot, release to pick it.
+// Radial (pie) menu, two ways: hold right-click on the pet, move onto a slot, release to pick it;
+// or just right-click / two-finger tap (no movement) and the menu stays open to click a slot.
 // Slot actions are generic IDs from balance.json (menu.items); look and labels come from the theme.
 import { balance, fmt, theme } from "./config";
 import { drawToken, newToken, Vec } from "./toss";
@@ -10,10 +11,12 @@ export interface PieMenu {
   cursor: Vec;
   t: number; // 0..1 open amount
   closing: boolean;
+  /** Opened with a quick click instead of a hold: stays open; a click picks the slot under it. */
+  sticky: boolean;
 }
 
 export function openMenu(center: Vec): PieMenu {
-  return { center: { ...center }, cursor: { ...center }, t: 0, closing: false };
+  return { center: { ...center }, cursor: { ...center }, t: 0, closing: false, sticky: false };
 }
 
 /** Advance the open/close animation. Returns false once fully closed. */
@@ -31,6 +34,14 @@ export function slotPos(m: PieMenu, i: number): Vec {
 
 /** Slot under the cursor (by direction from the center), or null inside the dead zone. */
 export function hoveredSlot(m: PieMenu): number | null {
+  if (m.sticky) {
+    // clicking: only a slot the cursor is actually on (anywhere else closes the menu)
+    for (let i = 0; i < MB.slots; i++) {
+      const p = slotPos(m, i);
+      if (Math.hypot(m.cursor.x - p.x, m.cursor.y - p.y) <= MB.slotRadiusPx * 1.35) return i;
+    }
+    return null;
+  }
   const dx = m.cursor.x - m.center.x, dy = m.cursor.y - m.center.y;
   if (Math.hypot(dx, dy) < MB.deadZonePx) return null;
   const step = (Math.PI * 2) / MB.slots;

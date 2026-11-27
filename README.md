@@ -22,7 +22,8 @@ launch macOS will block it: open **System Settings → Privacy & Security** and 
 
 After that the pet **updates itself**: it checks for a new release shortly after launch and every
 few hours (`updates` in `balance.json`), downloads it in the background, and restarts into it the
-next time you're not interacting with it. Your save is kept.
+next time you're not interacting with it. Your save is kept. To update right away, use
+**Check for Updates…** in the menu bar icon's menu (it also shows the installed version).
 
 ## Develop
 
@@ -86,7 +87,8 @@ tries per token. Look: `token` / `toss` in the theme; physics and tolerances: `t
 ## Pie menu
 
 Hold right-click on the pet: 7 slots fan out around it. Move onto a slot and release to pick it;
-releasing in the middle or on an empty (dashed) slot does nothing. Slot actions are generic IDs in
+releasing on an empty (dashed) slot does nothing. Or just right-click (two-finger tap / ctrl-click on a
+trackpad) without moving: the menu stays open, click a slot to pick it, anywhere else or Esc to close. Slot actions are generic IDs in
 `balance.json` (`menu.items`: `"toss"` in slot 1, `"board"` in slot 2, `"refill"` (feed & pamper, same as the tray item) in slot 3, `"feed"` (read the whole הפשקביל) in slot 4); colors are `menu` in the theme.
 
 ## Message board (הפשקביל)
