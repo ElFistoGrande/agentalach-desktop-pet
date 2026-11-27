@@ -123,7 +123,9 @@
     "slots": 7,
     "items": [
       "toss",
-      "board"
+      "board",
+      "refill",
+      "feed"
     ],
     "radiusPx": 82,
     "slotRadiusPx": 22,
@@ -160,6 +162,10 @@
     "maxText": 120,
     "maxName": 20,
     "breakingMin": 60,
-    "widthPx": 250
+    "widthPx": 250,
+    "postCost": 20,
+    "feedWidthPx": 300,
+    "feedAspect": 2.1667,
+    "feedPage": 25
   }
 }

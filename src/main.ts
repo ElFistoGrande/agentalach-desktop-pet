@@ -7,7 +7,7 @@ import { advance, chooseState, GameState, multiplier, pet, refill } from "./sim"
 import { loadGame, saveGame } from "./save";
 import { startUpdates } from "./updater";
 import { startIntro } from "./intro";
-import { boardActive, boardBusy, compose, overBoard, startBoard, stepBoard } from "./board";
+import { boardActive, boardBusy, compose, openFeed, overBoard, startBoard, stepBoard } from "./board";
 import { drawMenu, hoveredSlot, openMenu, PieMenu, slotAction, stepMenu } from "./menu";
 import { Aim, drawAimArc, drawBand, drawToken, findCatch, launchVelocity, newToken, positionAt, pullTarget, spawnSpot, Token } from "./toss";
 import { CANVAS_W, createCanvas, createFxCanvas, draw, drawDropMark, drawPortal, FOOT_PAD, GROUND, petBox, PortalShape } from "./render";
@@ -613,7 +613,10 @@ function renderLoop(t: number) {
   if (menu || particles.length || uiDirty) {
     uiCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
     drawParticles(uiCtx);
-    if (menu) drawMenu(uiCtx, menu);
+    if (menu) drawMenu(uiCtx, menu, (action) =>
+      action === "refill" ? game.currency >= balance.refill.cost
+      : action === "board" ? game.currency >= balance.board.postCost
+      : true);
     uiDirty = !!menu || particles.length > 0;
   }
   if (!springing && !hudMoving && !portals && !tossing && !menu && !particles.length && !drag && !petState.air && t - lastDraw < 1000 / balance.renderFps) return;
@@ -792,6 +795,8 @@ window.addEventListener("mouseup", (e) => {
     document.body.style.cursor = "default";
     if (action === "toss") startToss();
     else if (action === "board") compose();
+    else if (action === "refill") feedPet();
+    else if (action === "feed") openFeed();
     return;
   }
   if (e.button !== 0) return;
@@ -860,14 +865,16 @@ function updateTray() {
 }
 updateTray();
 
-await listen("tray-refill", () => {
+/** Feed & pamper: from the tray menu or the pie menu. */
+function feedPet() {
   if (refill(game)) {
     setState("happy", B.happyDurationSec);
     say([T.refilled]);
     saveGame(game, Date.now());
   } else say([fmt(T.refillTooPoor, { currency: speechCurrency })]);
   updateTray();
-});
+}
+await listen("tray-refill", feedPet);
 
 await listen("tray-toss", () => startToss());
 await listen("tray-wake", () => {
@@ -913,6 +920,12 @@ window.addEventListener("beforeunload", () => saveGame(game, Date.now()));
 startBoard({
   state: game.board,
   save: () => saveGame(game, Date.now()),
+  coins: () => game.currency,
+  spend: (amount) => {
+    game.currency = Math.max(0, game.currency - amount);
+    saveGame(game, Date.now());
+    updateTray();
+  },
   focusWindow: () => win.setFocus(),
 });
 

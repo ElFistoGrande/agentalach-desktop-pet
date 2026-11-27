@@ -9,10 +9,14 @@ const ENDPOINT = ((import.meta.env.VITE_BOARD_URL as string | undefined) || BB.e
 
 export interface Post { id: number; text: string; name: string; at: number }
 
-/** What the board needs from the game: the saved board state, and a way to persist it. */
+/** What the board needs from the game: the saved board state, a way to persist it, and the wallet. */
 export interface BoardHost {
   state: { seen: number; name: string };
   save: () => void;
+  /** Current currency balance (posting costs `board.postCost`). */
+  coins: () => number;
+  /** Deduct currency (only called once a post is accepted). */
+  spend: (amount: number) => void;
   focusWindow: () => Promise<void>;
 }
 
@@ -20,6 +24,7 @@ let host: BoardHost;
 const queue: Post[] = [];
 let showing: { el: HTMLElement; post: Post; left: number } | null = null;
 let composer: HTMLElement | null = null;
+let feed: HTMLElement | null = null;
 let nextShowAt = 0;
 let anchor = { x: 0, y: 0, visible: false };
 
@@ -101,6 +106,8 @@ function injectStyles() {
   }
   .paper button.send { background:var(--ink); color:var(--paper); }
   .paper button.send:hover { background:var(--accent); }
+  .paper button.send.poor { opacity:.45; }
+  .paper button.send.poor:hover { background:var(--ink); }
   .paper button.cancel { color:var(--muted); box-shadow:inset 0 0 0 1px rgba(28,26,22,.25); }
   .paper button.cancel:hover { color:var(--ink); box-shadow:inset 0 0 0 1px rgba(28,26,22,.5); }
   .paper button.cancel kbd { background:rgba(28,26,22,.08); }
@@ -111,6 +118,30 @@ function injectStyles() {
   .paper button.dismiss:hover { color:var(--ink); box-shadow:inset 0 0 0 1px rgba(28,26,22,.5); }
   .paper .status { font-size:9px; color:var(--accent); min-height:11px; margin-top:4px; }
   .paper .count { margin-inline-start:auto; font-size:8.5px; color:var(--muted); }
+  /* the whole paper: a phone-shaped, scrolling edition, newest first */
+  .paper.feed { display:flex; flex-direction:column; padding:12px 14px 10px; outline:none; }
+  .paper.feed::after { display:none; }
+  .paper.feed .masthead { font-size:40px; }
+  .paper.feed .list {
+    flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; margin:0 -14px; padding:0 14px;
+    scrollbar-width:thin; scrollbar-color:rgba(28,26,22,.3) transparent;
+    -webkit-mask-image:linear-gradient(to bottom, transparent, #000 10px, #000 calc(100% - 16px), transparent);
+    mask-image:linear-gradient(to bottom, transparent, #000 10px, #000 calc(100% - 16px), transparent);
+  }
+  .paper.feed .list::-webkit-scrollbar { width:4px; }
+  .paper.feed .list::-webkit-scrollbar-thumb { background:rgba(28,26,22,.3); border-radius:4px; }
+  .paper.feed article { position:relative; padding:10px 0 9px; border-bottom:.8px solid rgba(28,26,22,.35); }
+  .paper.feed article:first-child { padding-top:8px; }
+  .paper.feed article:first-child .headline { font-size:24px; }
+  .paper.feed article:first-child .headline.long { font-size:18px; }
+  .paper.feed article .headline { font-size:18px; margin:0 0 5px; }
+  .paper.feed article .headline.long { font-size:15px; }
+  .paper.feed article .byline { margin:0; }
+  .paper.feed article .stamp { position:static; display:table; margin:0 auto 6px; transform:rotate(-4deg); }
+  .paper.feed .note { text-align:center; font-size:10px; color:var(--muted); padding:14px 0; }
+  .paper.feed .note.err { color:var(--accent); }
+  .paper.feed .actions { margin-top:8px; justify-content:space-between; }
+  .paper.feed button.send { padding-inline:12px; }
   `;
   document.head.appendChild(st);
 }
@@ -148,10 +179,14 @@ function dateLine(at: number) {
   return `${greg} · ${day} ב${part("month")} ${gematria(Number(part("year")))}`;
 }
 
+const price = () => fmt(TB.price, { cost: BB.postCost, currency: speechCurrency });
+const speechCurrency = (theme.text.speechCurrency as string | undefined) ?? theme.currency.name;
+const canAfford = () => host.coins() >= BB.postCost;
+
 function frontPage(issue: string, at: number, breaking: boolean) {
   const paper = el("div", "paper");
   const meta = el("div", "meta");
-  meta.append(el("span", "", issue), el("span", "", dateLine(at)), el("span", "", TB.price));
+  meta.append(el("span", "", issue), el("span", "", dateLine(at)), el("span", "", price()));
   const mast = el("div", "masthead", TB.masthead);
   if (breaking) mast.append(el("span", "stamp", TB.breaking));
   paper.append(meta, el("div", "thin"), mast, el("div", "rule"));
@@ -169,11 +204,7 @@ function buildPost(p: Post): HTMLElement {
   const paper = frontPage(fmt(TB.issue, { n: p.id }), p.at, breaking);
   const head = el("div", "headline", p.text);
   if ([...p.text].length > 60) head.classList.add("long");
-  const by = el("div", "byline");
-  const who = el("span", "", "");
-  const [pre, post] = TB.byline.split("{name}");
-  who.append(pre ?? "", el("b", "", p.name || TB.anonymous), post ?? "");
-  by.append(who, el("span", "", new Date(p.at).toLocaleTimeString("he", { hour: "2-digit", minute: "2-digit" })));
+  const by = byline(p, false);
   const close = el("button", "dismiss", TB.dismiss);
   close.addEventListener("click", hidePost);
   const actions = el("div", "actions end");
@@ -194,20 +225,22 @@ function place(paper: HTMLElement) {
 }
 
 // Mildly springy on the way in: fade + scale up with a small overshoot. Leaving is a plain fade + shrink.
-const popIn: Keyframe[] = [
-  { transform: "scale(.82) rotate(-1.5deg)", opacity: 0 },
-  { transform: "scale(1.035) rotate(-1.5deg)", opacity: 1, offset: 0.6 },
-  { transform: "scale(.99) rotate(-1.5deg)", offset: 0.82 },
-  { transform: "scale(1) rotate(-1.5deg)", opacity: 1 },
+// Papers hang slightly askew; the full edition (meant for reading) only barely.
+const tilt = (e: HTMLElement) => (e === feed || e.classList.contains("feed") ? -0.5 : -1.5);
+const popIn = (r: number): Keyframe[] => [
+  { transform: `scale(.82) rotate(${r}deg)`, opacity: 0 },
+  { transform: `scale(1.035) rotate(${r}deg)`, opacity: 1, offset: 0.6 },
+  { transform: `scale(.99) rotate(${r}deg)`, offset: 0.82 },
+  { transform: `scale(1) rotate(${r}deg)`, opacity: 1 },
 ];
-const popOut: Keyframe[] = [
-  { transform: "scale(1) rotate(-1.5deg)", opacity: 1 },
-  { transform: "scale(.9) rotate(-1.5deg)", opacity: 0 },
+const popOut = (r: number): Keyframe[] => [
+  { transform: `scale(1) rotate(${r}deg)`, opacity: 1 },
+  { transform: `scale(.9) rotate(${r}deg)`, opacity: 0 },
 ];
-const enter = (e: HTMLElement) => e.animate(popIn, { duration: 420, easing: "ease-out", fill: "both" });
+const enter = (e: HTMLElement) => e.animate(popIn(tilt(e)), { duration: 420, easing: "ease-out", fill: "both" });
 const leave = (e: HTMLElement) => {
   e.style.pointerEvents = "none";
-  e.animate(popOut, { duration: 180, easing: "cubic-bezier(.4,0,1,1)", fill: "both" }).finished.then(() => e.remove());
+  e.animate(popOut(tilt(e)), { duration: 180, easing: "cubic-bezier(.4,0,1,1)", fill: "both" }).finished.then(() => e.remove());
 };
 
 function show(p: Post) {
@@ -231,6 +264,7 @@ function hidePost() {
 // ---- composer: the same front page, with the headline still blank --------------------------
 export function compose() {
   if (composer) return;
+  closeFeed();
   const paper = frontPage(TB.draftIssue, Date.now(), false);
   const text = el("textarea") as HTMLTextAreaElement;
   text.placeholder = TB.placeholder;
@@ -256,6 +290,7 @@ export function compose() {
   composer = paper;
 
   const refresh = () => {
+    send.classList.toggle("poor", !canAfford());
     count.textContent = `${[...text.value].length}/${BB.maxText}`;
     text.style.height = "auto";
     text.style.height = `${text.scrollHeight}px`;
@@ -265,6 +300,10 @@ export function compose() {
   const submit = async () => {
     if (busy || !text.value.trim()) return text.focus();
     if (!ENDPOINT) return void (status.textContent = TB.offline);
+    if (!canAfford()) {
+      refresh();
+      return void (status.textContent = fmt(TB.tooPoor, { cost: BB.postCost, currency: speechCurrency, have: Math.floor(host.coins()) }));
+    }
     busy = true;
     status.textContent = TB.sending;
     host.state.name = name.value.trim();
@@ -279,6 +318,7 @@ export function compose() {
       if (res.status === 429) status.textContent = fmt(TB.slowDown, { sec: body.retryAfter ?? 60 });
       else if (!res.ok || !body.post) status.textContent = TB.failed;
       else {
+        host.spend(BB.postCost); // charged only once the post is in print
         closeComposer();
         const post = body.post as Post;
         queue.length = 0; // your own headline goes to press first
@@ -319,6 +359,109 @@ function closeComposer() {
   leave(paper);
 }
 
+// ---- the whole paper: every post on the board, newest first, in a phone-shaped scrolling page ----
+function byline(p: Post, withDate: boolean) {
+  const by = el("div", "byline");
+  const who = el("span", "", "");
+  const [pre, post] = TB.byline.split("{name}");
+  who.append(pre ?? "", el("b", "", p.name || TB.anonymous), post ?? "");
+  const d = new Date(p.at);
+  const today = d.toDateString() === new Date().toDateString();
+  const when = withDate && !today
+    ? d.toLocaleString("he", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+    : d.toLocaleTimeString("he", { hour: "2-digit", minute: "2-digit" });
+  by.append(who, el("span", "", when));
+  return by;
+}
+
+export function openFeed() {
+  if (feed) return;
+  closeComposer();
+  hidePost();
+  queue.length = 0; // reading the whole paper covers whatever was waiting to pop up
+
+  const w = BB.feedWidthPx;
+  const h = Math.min(Math.round(w * BB.feedAspect), window.innerHeight - 16);
+  const paper = frontPage(TB.feedIssue, Date.now(), false);
+  paper.classList.add("feed");
+  paper.style.width = `${w}px`;
+  paper.style.height = `${h}px`;
+  paper.tabIndex = -1;
+  const list = el("div", "list");
+  const note = el("div", "note", TB.loading);
+  list.append(note);
+  const write = el("button", "send", TB.write);
+  const close = el("button", "cancel", TB.dismiss);
+  close.append(el("kbd", "", "esc"));
+  write.addEventListener("click", () => compose());
+  close.addEventListener("click", closeFeed);
+  const actions = el("div", "actions");
+  actions.append(write, close);
+  paper.append(list, actions);
+  paper.addEventListener("mousedown", (e) => e.stopPropagation());
+  paper.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeFeed();
+  });
+  document.body.appendChild(paper);
+  feed = paper;
+  place(paper);
+  enter(paper);
+  host.focusWindow().finally(() => paper.focus({ preventScroll: true }));
+
+  // pages of `feedPage`, newest first; scrolling near the bottom fetches the next older page
+  const have = new Set<number>();
+  let oldest = 0, loading = false, done = false;
+  const add = (p: Post, first: boolean) => {
+    const item = el("article");
+    const head = el("div", "headline", p.text);
+    if ([...p.text].length > 60) head.classList.add("long");
+    if (first && Date.now() - p.at < BB.breakingMin * 60_000) item.append(el("span", "stamp", TB.breaking));
+    item.append(head, byline(p, true));
+    list.insertBefore(item, note);
+  };
+  const load = async () => {
+    if (loading || done || feed !== paper) return;
+    if (!ENDPOINT) return void ((note.textContent = TB.offline), note.classList.add("err"));
+    loading = true;
+    note.className = "note";
+    note.textContent = TB.loading;
+    try {
+      const q = oldest ? `before=${oldest}` : "after=0";
+      const res = await fetch(`${ENDPOINT}/posts?${q}&limit=${BB.feedPage}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(String(res.status));
+      const { posts } = (await res.json()) as { posts: Post[] };
+      const fresh = posts.filter((p) => !have.has(p.id)).sort((a, b) => b.id - a.id);
+      for (const p of fresh) {
+        add(p, have.size === 0);
+        have.add(p.id);
+        host.state.seen = Math.max(host.state.seen, p.id);
+      }
+      if (fresh.length) host.save();
+      oldest = Math.min(oldest || Infinity, ...fresh.map((p) => p.id));
+      // a short page (or nothing new, e.g. a server without paging) means we reached the first issue
+      if (posts.length < BB.feedPage || !fresh.length) done = true;
+      note.textContent = done ? (have.size ? TB.feedEnd : TB.feedEmpty) : "";
+    } catch {
+      note.textContent = TB.failed;
+      note.classList.add("err");
+    } finally {
+      loading = false;
+    }
+    if (!done && list.scrollHeight <= list.clientHeight + 40) load(); // page didn't fill the screen yet
+  };
+  list.addEventListener("scroll", () => {
+    if (list.scrollTop + list.clientHeight > list.scrollHeight - 120) load();
+  });
+  load();
+}
+
+export function closeFeed() {
+  const paper = feed;
+  if (!paper) return;
+  feed = null;
+  leave(paper);
+}
+
 // ---- polling ----------------------------------------------------------------------------
 async function poll() {
   if (!ENDPOINT) return;
@@ -351,20 +494,24 @@ export function startBoard(h: BoardHost) {
 export function stepBoard(dt: number, x: number, headY: number, visible: boolean) {
   anchor = { x, y: headY, visible };
   if (composer) place(composer);
+  if (feed) {
+    feed.style.visibility = visible ? "visible" : "hidden";
+    place(feed);
+  }
   if (showing) {
     showing.el.style.visibility = visible ? "visible" : "hidden";
     place(showing.el);
     if (visible && !showing.el.matches(":hover")) showing.left -= dt; // hovering keeps it up
     showing.el.style.setProperty("--left", String(Math.max(0, showing.left / BB.showSec)));
     if (showing.left <= 0) hidePost();
-  } else if (visible && !composer && queue.length && performance.now() >= nextShowAt) {
+  } else if (visible && !composer && !feed && queue.length && performance.now() >= nextShowAt) {
     show(queue.shift()!);
   }
 }
 
-/** Is the window point over the paper or the composer (so the overlay should take the mouse)? */
+/** Is the window point over a paper, the composer or the full edition (so the overlay should take the mouse)? */
 export function overBoard(x: number, y: number) {
-  for (const e of [composer, showing?.el]) {
+  for (const e of [composer, feed, showing?.el]) {
     if (!e || e.style.visibility === "hidden") continue;
     const r = e.getBoundingClientRect();
     if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
@@ -372,5 +519,5 @@ export function overBoard(x: number, y: number) {
   return false;
 }
 
-export const boardBusy = () => composer !== null;
-export const boardActive = () => composer !== null || showing !== null;
+export const boardBusy = () => composer !== null || feed !== null;
+export const boardActive = () => composer !== null || feed !== null || showing !== null;

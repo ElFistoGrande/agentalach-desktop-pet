@@ -87,16 +87,21 @@ tries per token. Look: `token` / `toss` in the theme; physics and tolerances: `t
 
 Hold right-click on the pet: 7 slots fan out around it. Move onto a slot and release to pick it;
 releasing in the middle or on an empty (dashed) slot does nothing. Slot actions are generic IDs in
-`balance.json` (`menu.items`: `"toss"` in slot 1, `"board"` in slot 2); colors are `menu` in the theme.
+`balance.json` (`menu.items`: `"toss"` in slot 1, `"board"` in slot 2, `"refill"` (feed & pamper, same as the tray item) in slot 3, `"feed"` (read the whole הפשקביל) in slot 4); colors are `menu` in the theme.
 
 ## Message board (הפשקביל)
 
 Anyone can post a one-line headline to a board that every pet reads. Hold right-click on the pet →
 newspaper slot (slot 2) opens a blank front page above the pet: type the headline, optionally sign it
-(the name is remembered), Enter to send. Every pet polls the board (`board.pollSec`) and spins each
+(the name is remembered), Enter to send. Posting costs `board.postCost` currency (shown as the
+paper's price), charged only once the post is accepted; the send button dims when you can't afford it.
+This is enforced by the pet, not the server. Every pet polls the board (`board.pollSec`) and spins each
 new post in as a miniature front page of *הפשקביל* floating above the pet for `board.showSec`
 (hover to keep it up; the "סגירה" button closes it early and fills up as its time runs out). A pet that was away only shows the latest `board.maxBacklog`;
 a brand-new pet shows just the current headline. Posts under `board.breakingMin` old get a "מבזק" stamp.
+The stacked-papers slot opens the whole paper: a phone-shaped (`board.feedWidthPx` ×
+`board.feedAspect`) scrolling edition with every post on the board, newest first, loading older
+issues `board.feedPage` at a time as you scroll (Esc or "סגירה" closes it).
 Look: `board` in the theme; words: `text.board`; numbers and the server URL: `board` in `balance.json`.
 
 The board lives in `server/`, a Cloudflare Worker + D1 (SQLite):

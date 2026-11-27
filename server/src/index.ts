@@ -1,5 +1,6 @@
 // הפשקביל message board: every pet polls GET /posts, anyone can POST one.
 //   GET  /posts?after=<id>&limit=<n>  → { posts: [{ id, text, name, at }] } newest `limit` posts with id > after, oldest first
+//   GET  /posts?before=<id>&limit=<n> → the `limit` posts just older than id (paging back through the archive), oldest first
 //   POST /posts  { text, name }       → { post } | 400 { error } | 429 { error, retryAfter }
 //   DELETE /posts/<id>  (Authorization: Bearer $ADMIN_TOKEN) → { deleted } — takedown for abuse
 interface Env {
@@ -50,11 +51,12 @@ export default {
 
     if (req.method === "GET") {
       const after = Math.max(0, Number(url.searchParams.get("after")) || 0);
-      const limit = Math.min(20, Math.max(1, Number(url.searchParams.get("limit")) || 10));
-      const { results } = await env.DB
-        .prepare("SELECT id, text, name, created_at FROM posts WHERE id > ? ORDER BY id DESC LIMIT ?")
-        .bind(after, limit)
-        .all();
+      const before = Math.max(0, Number(url.searchParams.get("before")) || 0);
+      const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit")) || 10));
+      const { results } = await (before
+        ? env.DB.prepare("SELECT id, text, name, created_at FROM posts WHERE id < ? ORDER BY id DESC LIMIT ?").bind(before, limit)
+        : env.DB.prepare("SELECT id, text, name, created_at FROM posts WHERE id > ? ORDER BY id DESC LIMIT ?").bind(after, limit)
+      ).all();
       return json({ posts: results.map(row).reverse() }, 200, { "Cache-Control": "no-store" });
     }
 

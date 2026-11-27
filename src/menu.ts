@@ -41,7 +41,8 @@ export function hoveredSlot(m: PieMenu): number | null {
 /** Action ID in a slot ("" = empty). */
 export const slotAction = (i: number | null): string => (i === null ? "" : (MB.items[i] ?? ""));
 
-export function drawMenu(ctx: CanvasRenderingContext2D, m: PieMenu) {
+/** `enabled` dims slots whose action can't run right now (they can still be picked, to explain why). */
+export function drawMenu(ctx: CanvasRenderingContext2D, m: PieMenu, enabled: (action: string) => boolean = () => true) {
   const M = theme.menu;
   const sel = m.closing ? null : hoveredSlot(m);
   for (let i = 0; i < MB.slots; i++) {
@@ -55,7 +56,7 @@ export function drawMenu(ctx: CanvasRenderingContext2D, m: PieMenu) {
     const active = sel === i;
     const r = MB.slotRadiusPx * k * (active ? 1.15 : 1);
     ctx.save();
-    ctx.globalAlpha = clamp01(local * 1.5);
+    ctx.globalAlpha = clamp01(local * 1.5) * (!action || enabled(action) ? 1 : 0.45);
     ctx.beginPath();
     ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
     ctx.fillStyle = active ? M.slotFillActive : M.slotFill;
@@ -70,6 +71,8 @@ export function drawMenu(ctx: CanvasRenderingContext2D, m: PieMenu) {
       icon.appear = 1;
       drawToken(ctx, icon, (r / MB.slotRadiusPx) * 0.95);
     } else if (action === "board") drawPaperIcon(ctx, pos.x, pos.y, r / MB.slotRadiusPx);
+    else if (action === "refill") drawBowlIcon(ctx, pos.x, pos.y, r / MB.slotRadiusPx);
+    else if (action === "feed") drawStackIcon(ctx, pos.x, pos.y, r / MB.slotRadiusPx);
     ctx.restore();
   }
   if (sel !== null && slotAction(sel) && m.t >= 1) drawLabel(ctx, m, slotLabel(slotAction(sel)));
@@ -79,6 +82,8 @@ function slotLabel(action: string): string {
   const T = theme.text;
   if (action === "toss") return fmt(T.tossAction, { token: T.tokenName });
   if (action === "board") return T.board.menuAction;
+  if (action === "feed") return T.board.readAction;
+  if (action === "refill") return fmt(T.refillAction, { cost: balance.refill.cost, currency: theme.currency.name });
   return action;
 }
 
@@ -103,6 +108,69 @@ function drawPaperIcon(ctx: CanvasRenderingContext2D, x: number, y: number, k: n
     ctx.fillRect(3 * k, ly, (w - 7 * k) / 2, 0.9 * k);
     ctx.fillRect(w / 2 + 0.5 * k, ly, (w - 7 * k) / 2, 0.9 * k);
   }
+  ctx.restore();
+}
+
+/** A stack of papers (the whole edition): two fanned sheets behind a front page. */
+function drawStackIcon(ctx: CanvasRenderingContext2D, x: number, y: number, k: number) {
+  const B = theme.board;
+  const w = 19 * k, h = 26 * k;
+  const sheet = (dx: number, dy: number, rot: number, shade: string) => {
+    ctx.save();
+    ctx.translate(x + dx * k, y + dy * k);
+    ctx.rotate(rot);
+    ctx.fillStyle = shade;
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.restore();
+  };
+  sheet(4, -1, 0.22, B.paperEdge);
+  sheet(2, 0, 0.1, B.paper);
+  ctx.save();
+  ctx.translate(x - 2 * k, y + 1 * k);
+  ctx.rotate(-0.08);
+  ctx.translate(-w / 2, -h / 2);
+  ctx.fillStyle = B.paper;
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = B.ink;
+  ctx.fillRect(2.5 * k, 2.5 * k, w - 5 * k, 3.5 * k); // masthead
+  ctx.fillStyle = B.muted;
+  for (let i = 0; i < 3; i++) { // headline after headline
+    const ly = (8.5 + i * 5.6) * k;
+    ctx.fillStyle = B.ink;
+    ctx.fillRect(3 * k, ly, w - 6 * k, 1.6 * k);
+    ctx.fillStyle = B.muted;
+    ctx.fillRect(3 * k, ly + 2.6 * k, (w - 6 * k) * 0.6, 0.8 * k);
+  }
+  ctx.restore();
+}
+
+/** Food bowl with a heart floating over it: feed & pamper. */
+function drawBowlIcon(ctx: CanvasRenderingContext2D, x: number, y: number, k: number) {
+  ctx.save();
+  ctx.translate(x, y + 3 * k);
+  // food heaped above the rim
+  ctx.fillStyle = "#e0a458";
+  ctx.beginPath();
+  ctx.ellipse(0, -1 * k, 9 * k, 4.5 * k, 0, Math.PI, 0);
+  ctx.fill();
+  // bowl
+  ctx.fillStyle = "#f2f2f2";
+  ctx.beginPath();
+  ctx.moveTo(-12 * k, -1 * k);
+  ctx.lineTo(12 * k, -1 * k);
+  ctx.quadraticCurveTo(11 * k, 8 * k, 0, 8 * k);
+  ctx.quadraticCurveTo(-11 * k, 8 * k, -12 * k, -1 * k);
+  ctx.fill();
+  ctx.fillStyle = "#ff5f9e";
+  ctx.fillRect(-11 * k, 1.2 * k, 22 * k, 1.6 * k); // stripe
+  // heart
+  ctx.translate(0, -11 * k);
+  const h = 3.2 * k;
+  ctx.beginPath();
+  ctx.moveTo(0, h * 1.1);
+  ctx.bezierCurveTo(-h * 2, -h * 0.2, -h * 0.9, -h * 1.6, 0, -h * 0.5);
+  ctx.bezierCurveTo(h * 0.9, -h * 1.6, h * 2, -h * 0.2, 0, h * 1.1);
+  ctx.fill();
   ctx.restore();
 }
 

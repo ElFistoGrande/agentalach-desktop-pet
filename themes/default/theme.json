@@ -421,9 +421,15 @@
     "wakeAction": "Wake {pet} up",
     "board": {
       "menuAction": "פרסם בהפשקביל",
+      "readAction": "קרא את הפשקביל",
+      "feedIssue": "המהדורה המלאה",
+      "loading": "העיתון בדרך…",
+      "feedEnd": "זהו, הגעתם לגיליון הראשון",
+      "feedEmpty": "עוד אין כותרות. תהיו הראשונים!",
+      "write": "כתבו כותרת",
       "masthead": "הפשקביל",
       "issue": "גיליון {n}",
-      "price": "מחיר: מטבע אחד",
+      "price": "מחיר: {cost} {currency}",
       "breaking": "מבזק",
       "byline": "מאת {name}",
       "anonymous": "כתב אלמוני",
@@ -436,7 +442,8 @@
       "sending": "שולח לדפוס…",
       "slowDown": "הדפוס עמוס, נסו שוב בעוד {sec} שניות",
       "failed": "הדפוס לא עונה, נסו שוב",
-      "offline": "הפשקביל עוד לא מחובר לדפוס"
+      "offline": "הפשקביל עוד לא מחובר לדפוס",
+      "tooPoor": "פרסום עולה {cost} {currency}, יש לך רק {have}"
     }
   },
   "portal": {
