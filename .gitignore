@@ -6,3 +6,5 @@ src-tauri/target
 .env*
 screenshots/
 videos/
+.wrangler
+.dev.vars

@@ -1,0 +1,13 @@
+name = "hapashkevil-board"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hapashkevil-board"
+database_id = "f50a8b64-b393-41f1-b69a-1c70dfb8a72e"
+
+[vars]
+MAX_TEXT = "120"
+MAX_NAME = "20"
+POST_COOLDOWN_SEC = "60"

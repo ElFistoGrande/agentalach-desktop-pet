@@ -29,7 +29,7 @@ export interface View {
 }
 
 /** A portal as drawn: center, radii and highlight (0..1). Coordinates are in the target canvas. */
-export interface PortalShape { x: number; y: number; rx: number; ry: number; glow: number }
+export interface PortalShape { x: number; y: number; rx: number; ry: number; glow: number; up?: boolean }
 
 function makeCanvas(): HTMLCanvasElement {
   const c = document.createElement("canvas");
@@ -77,15 +77,17 @@ export function drawPortal(ctx: CanvasRenderingContext2D, p: PortalShape, timeSe
   ctx.shadowBlur = 0;
   ctx.clip();
   // tunnel rings: hole-sized ellipses that slide down through the opening (clipped by it),
-  // entering from the rim (brightest there) and dimming as they slide down and out the bottom
+  // entering from the rim (brightest there) and dimming as they slide down and out the bottom.
+  // `up` (exit portals) flips the tunnel to point upward, rings flowing down out to the rim.
   const phase = (Math.floor(timeSec * R.fps) / R.fps) * R.speed;
   ctx.strokeStyle = R.color;
   ctx.lineWidth = 1.5;
   for (let i = 0; i < R.count; i++) {
-    const d = (i / R.count + phase) % 1; // 0 = at the rim, 1 = gone past the bottom
+    const f = (i / R.count + phase) % 1;
+    const d = p.up ? 1 - f : f; // 0 = at the rim, 1 = deepest
     ctx.globalAlpha = Math.min(1, d / 0.08) * Math.pow(1 - d, 1.5) * R.alpha; // brightest at the rim, dimmer as it sinks
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + d * p.ry * 2, p.rx, p.ry, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y + (p.up ? -1 : 1) * d * p.ry * 2, p.rx, p.ry, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.restore();

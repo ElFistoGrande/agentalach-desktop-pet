@@ -418,7 +418,26 @@
       "1h"
     ],
     "traySnoozing": "{pet} is snoozing ({left} left)",
-    "wakeAction": "Wake {pet} up"
+    "wakeAction": "Wake {pet} up",
+    "board": {
+      "menuAction": "פרסם בהפשקביל",
+      "masthead": "הפשקביל",
+      "issue": "גיליון {n}",
+      "price": "מחיר: מטבע אחד",
+      "breaking": "מבזק",
+      "byline": "מאת {name}",
+      "anonymous": "כתב אלמוני",
+      "draftIssue": "טיוטה",
+      "placeholder": "מה הכותרת?",
+      "namePlaceholder": "חתימה (לא חובה)",
+      "send": "לדפוס!",
+      "cancel": "ביטול",
+      "dismiss": "סגירה",
+      "sending": "שולח לדפוס…",
+      "slowDown": "הדפוס עמוס, נסו שוב בעוד {sec} שניות",
+      "failed": "הדפוס לא עונה, נסו שוב",
+      "offline": "הפשקביל עוד לא מחובר לדפוס"
+    }
   },
   "portal": {
     "holeCenter": "#06123f",
@@ -477,6 +496,15 @@
       "color": "#ff5f9e",
       "size": 18
     }
+  },
+  "board": {
+    "paper": "#f2ead6",
+    "paperEdge": "#e2d5b4",
+    "ink": "#1c1a16",
+    "muted": "#6d6556",
+    "accent": "#b3262b",
+    "fontMasthead": "\"New Peninim MT\", \"Times New Roman\", serif",
+    "fontBody": "\"Arial Hebrew\", -apple-system, sans-serif"
   },
   "snoozePortal": {
     "holeCenter": "#2a0306",

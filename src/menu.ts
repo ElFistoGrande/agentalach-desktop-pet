@@ -69,7 +69,7 @@ export function drawMenu(ctx: CanvasRenderingContext2D, m: PieMenu) {
       const icon = newToken(pos);
       icon.appear = 1;
       drawToken(ctx, icon, (r / MB.slotRadiusPx) * 0.95);
-    }
+    } else if (action === "board") drawPaperIcon(ctx, pos.x, pos.y, r / MB.slotRadiusPx);
     ctx.restore();
   }
   if (sel !== null && slotAction(sel) && m.t >= 1) drawLabel(ctx, m, slotLabel(slotAction(sel)));
@@ -78,13 +78,39 @@ export function drawMenu(ctx: CanvasRenderingContext2D, m: PieMenu) {
 function slotLabel(action: string): string {
   const T = theme.text;
   if (action === "toss") return fmt(T.tossAction, { token: T.tokenName });
+  if (action === "board") return T.board.menuAction;
   return action;
+}
+
+/** Tiny folded newspaper: masthead bar, headline bar, column lines. */
+function drawPaperIcon(ctx: CanvasRenderingContext2D, x: number, y: number, k: number) {
+  const B = theme.board;
+  const w = 24 * k, h = 28 * k;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-0.12);
+  ctx.translate(-w / 2, -h / 2);
+  ctx.fillStyle = B.paper;
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = B.ink;
+  ctx.fillRect(3 * k, 3 * k, w - 6 * k, 4.5 * k); // masthead
+  ctx.fillRect(3 * k, 8.5 * k, w - 6 * k, 0.8 * k);
+  ctx.fillStyle = B.accent;
+  ctx.fillRect(5 * k, 11 * k, w - 10 * k, 3 * k); // headline
+  ctx.fillStyle = B.muted;
+  for (let i = 0; i < 4; i++) {
+    const ly = (16.5 + i * 2.6) * k;
+    ctx.fillRect(3 * k, ly, (w - 7 * k) / 2, 0.9 * k);
+    ctx.fillRect(w / 2 + 0.5 * k, ly, (w - 7 * k) / 2, 0.9 * k);
+  }
+  ctx.restore();
 }
 
 function drawLabel(ctx: CanvasRenderingContext2D, m: PieMenu, text: string) {
   const M = theme.menu;
   ctx.save();
   ctx.font = "bold 12px -apple-system, sans-serif";
+  ctx.direction = /[\u0590-\u05FF]/.test(text) ? "rtl" : "ltr";
   const w = ctx.measureText(text).width + 16;
   const x = m.center.x - w / 2;
   const y = m.center.y + MB.radiusPx + MB.slotRadiusPx + 10;

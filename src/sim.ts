@@ -9,6 +9,7 @@ export interface GameState {
   lastClickAt: number; // epoch ms
   place: { x: number; y: number } | null; // where the user dropped the pet (CSS px), null = default
   snoozeUntil: number; // epoch ms; while in the future the pet is away (snoozing), 0 = awake
+  board: { seen: number; name: string }; // message board: last post id fetched, remembered byline
 }
 
 export function newGame(now: number): GameState {
@@ -20,6 +21,7 @@ export function newGame(now: number): GameState {
     lastClickAt: 0,
     place: null,
     snoozeUntil: 0,
+    board: { seen: 0, name: "" },
   };
 }
 

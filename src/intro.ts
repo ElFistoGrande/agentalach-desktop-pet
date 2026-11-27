@@ -1,23 +1,24 @@
 // First-launch entry screen: a dark cone fades in from the top edge, the company logo and the
-// pet's name stagger in inside it, a portal opens under the name and the pet drops out
+// pet's ornamented title fade in inside it, a portal opens under the name and the pet drops out
 // (main.ts runs the drop), then everything but the pet fades away.
-import fontUrl from "./assets/drugulin-clm-bold.woff2"; // Culmus project, GPL + font exception
 import logoUrl from "./assets/rival-logo.svg";
+import titleUrl from "./assets/title.png";
 import { theme } from "./config";
 
 const I = {
   topPadPx: 56, // window top → logo
-  titleMaxPx: 95, // title font size cap (also limited by window width)
+  titleMaxPx: 560, // title image width cap (also limited by window width)
+  titleWidth: 0.36, // title image width as a fraction of the window
   logoWidth: 0.2, // logo width as a fraction of the title's width: a small mark, the title is the star
   logoGapPx: 12, // logo → title
-  portalGapPx: 70, // title baseline area → portal center
+  portalGapPx: 34, // bottom of the title's hanging ornaments → portal center
   coneBelowPortalPx: 110, // cone extends this far past the portal
   coneBlurPx: 42, // edge softness of the cone
   coneArc: 0.42, // depth of the arc-shaped bottom edge, as a fraction of the base half-width
   // timings (seconds from start)
   coneIn: 0, coneInSec: 0.8,
   logoIn: 0.45, textInSec: 0.7,
-  titleIn: 0.75, letterStaggerSec: 0.045,
+  titleIn: 0.75, titleInSec: 0.9,
   portalAt: 2.3, // main.ts opens the portal + drops the pet here
   fadeOutAt: 2.75, fadeOutSec: 0.8,
 };
@@ -32,13 +33,6 @@ export interface Intro {
 }
 
 export async function startIntro(): Promise<Intro> {
-  const font = new FontFace("Drugulin CLM", `url(${fontUrl})`, { weight: "700" });
-  try {
-    document.fonts.add(await font.load());
-  } catch (e) {
-    console.error("intro font failed to load", e);
-  }
-
   const W = window.innerWidth;
   const cx = W / 2;
   const root = document.createElement("div");
@@ -53,26 +47,17 @@ export async function startIntro(): Promise<Intro> {
   logo.src = logoUrl;
   logo.alt = "";
   logo.style.cssText = `display:block;height:auto;margin-bottom:${I.logoGapPx}px;`;
-  const title = document.createElement("div");
-  const size = Math.round(Math.min(I.titleMaxPx, W * 0.063));
-  title.style.cssText =
-    `font-family:"Drugulin CLM",serif;font-weight:700;font-size:${size}px;line-height:1;color:#fff;letter-spacing:-0.05em;white-space:nowrap;direction:rtl;`;
-  // split by grapheme so Hebrew vowel marks (nikud) stay attached to their letter
-  const graphemes = [...new Intl.Segmenter("he", { granularity: "grapheme" }).segment(theme.intro.title)].map((g) => g.segment);
-  const letters = graphemes.map((ch) => {
-    const s = document.createElement("span");
-    s.textContent = ch;
-    s.style.display = "inline-block";
-    title.appendChild(s);
-    return s;
-  });
+  const title = document.createElement("img");
+  title.src = titleUrl;
+  title.alt = theme.intro.title;
+  title.style.cssText = `display:block;width:${Math.round(Math.min(I.titleMaxPx, W * I.titleWidth))}px;height:auto;`;
   content.append(logo, title);
   root.appendChild(content);
 
   // size the logo off the title's real width, then measure where things ended up
   const titleW = title.getBoundingClientRect().width;
   logo.style.width = `${Math.round(titleW * I.logoWidth)}px`;
-  await logo.decode().catch(() => {});
+  await Promise.all([logo.decode(), title.decode()].map((p) => p.catch(() => {})));
   const titleBottom = title.getBoundingClientRect().bottom;
   const portalY = titleBottom + I.portalGapPx;
 
@@ -122,8 +107,10 @@ export async function startIntro(): Promise<Intro> {
     { opacity: 1, transform: "translateY(0)", filter: "blur(0)" },
   ];
   logo.animate(rise, { delay: ms(I.logoIn), duration: ms(I.textInSec), easing: ease, fill: "both" });
-  letters.forEach((s, i) =>
-    s.animate(rise, { delay: ms(I.titleIn + i * I.letterStaggerSec), duration: ms(I.textInSec), easing: ease, fill: "both" }));
+  title.animate(
+    [{ opacity: 0, transform: "translateY(16px) scale(0.96)" }, { opacity: 1, transform: "translateY(0) scale(1)" }],
+    { delay: ms(I.titleIn), duration: ms(I.titleInSec), easing: ease, fill: "both" },
+  );
   root
     .animate([{ opacity: 1 }, { opacity: 0 }], { delay: ms(I.fadeOutAt), duration: ms(I.fadeOutSec), easing: "ease-in-out", fill: "both" })
     .finished.then(() => root.remove());

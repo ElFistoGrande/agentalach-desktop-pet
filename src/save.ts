@@ -9,6 +9,7 @@ const CURRENT_VERSION = balance.save.version;
 const migrations: Record<number, (s: any) => any> = {
   1: (s) => ({ ...s, place: null, saveVersion: 2 }), // v2: user-placed pet position
   2: (s) => ({ ...s, snoozeUntil: 0, saveVersion: 3 }), // v3: snooze
+  3: (s) => ({ ...s, board: { seen: 0, name: "" }, saveVersion: 4 }), // v4: message board
 };
 
 function migrate(raw: any): GameState {

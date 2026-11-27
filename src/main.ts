@@ -7,6 +7,7 @@ import { advance, chooseState, GameState, multiplier, pet, refill } from "./sim"
 import { loadGame, saveGame } from "./save";
 import { startUpdates } from "./updater";
 import { startIntro } from "./intro";
+import { boardActive, boardBusy, compose, overBoard, startBoard, stepBoard } from "./board";
 import { drawMenu, hoveredSlot, openMenu, PieMenu, slotAction, stepMenu } from "./menu";
 import { Aim, drawAimArc, drawBand, drawToken, findCatch, launchVelocity, newToken, positionAt, pullTarget, spawnSpot, Token } from "./toss";
 import { CANVAS_W, createCanvas, createFxCanvas, draw, drawDropMark, drawPortal, FOOT_PAD, GROUND, petBox, PortalShape } from "./render";
@@ -296,7 +297,7 @@ function drawFx(active: boolean) {
   const now = performance.now() / 1000;
   if (entry) drawPortal(fxCtx, portalShape(entry), now);
   if (snoozer) drawPortal(fxCtx, portalShape(snoozer), now, theme.snoozePortal);
-  if (exit) drawPortal(fxCtx, portalShape(exit), now);
+  if (exit) drawPortal(fxCtx, { ...portalShape(exit), up: true }, now);
   for (const tg of snapTargets()) {
     const m = markOf(tg);
     const style = tg.portal === snoozer ? theme.snoozePortal : theme.portal;
@@ -603,6 +604,9 @@ function renderLoop(t: number) {
     if (left <= 1e-6) break;
   }
   const dt = elapsed;
+  const P = theme.pet;
+  stepBoard(dt, petState.x, petState.groundY - FOOT_PAD - petState.air - P.size * (P.body.height + P.headroom) - 10,
+    !isSnoozing() && !transit && !drag && !petState.air);
   if (menu && !stepMenu(menu, dt)) menu = null;
   drawFx(portals || tossing);
   stepParticles(dt);
@@ -666,7 +670,8 @@ setInterval(async () => {
     const over = overPet((cursor.x - origin.x) / scale, (cursor.y - origin.y) / scale);
     hovered = over;
     const tokenHover = overToken((cursor.x - origin.x) / scale, (cursor.y - origin.y) / scale);
-    const wantInput = over || tokenHover || drag !== null || aim !== null || (menu !== null && !menu.closing); // keep mouse events for whole drags
+    const boardHover = boardActive() && overBoard((cursor.x - origin.x) / scale, (cursor.y - origin.y) / scale);
+    const wantInput = over || tokenHover || boardHover || drag !== null || aim !== null || (menu !== null && !menu.closing); // keep mouse events for whole drags
     if (wantInput === ignoring) {
       ignoring = !wantInput;
       await win.setIgnoreCursorEvents(ignoring);
@@ -786,6 +791,7 @@ window.addEventListener("mouseup", (e) => {
     menu.closing = true;
     document.body.style.cursor = "default";
     if (action === "toss") startToss();
+    else if (action === "board") compose();
     return;
   }
   if (e.button !== 0) return;
@@ -903,8 +909,15 @@ if (import.meta.env.DEV) {
 
 window.addEventListener("beforeunload", () => saveGame(game, Date.now()));
 
+// Message board: headlines from every pet's owner, shown as a tiny front page above the pet.
+startBoard({
+  state: game.board,
+  save: () => saveGame(game, Date.now()),
+  focusWindow: () => win.setFocus(),
+});
+
 // New versions install themselves, but only restart while nobody is playing with the pet.
 startUpdates(
-  () => !!(drag || transit || menu || token || aim || leap),
+  () => !!(drag || transit || menu || token || aim || leap || boardBusy()),
   () => saveGame(game, Date.now()),
 );

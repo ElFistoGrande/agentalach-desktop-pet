@@ -58,6 +58,7 @@ export interface Theme {
   portal: PortalStyle;
   snoozePortal: PortalStyle & { label: string; outline: string }; // label = notch text, outline = pet border when snapped
   intro: { title: string }; // first-launch entry screen
+  board: { paper: string; paperEdge: string; ink: string; muted: string; accent: string; fontMasthead: string; fontBody: string }; // newspaper panel
   states: Record<StateId, { animation: string }>;
   animations: Record<string, Animation>;
   text: Record<string, any>;

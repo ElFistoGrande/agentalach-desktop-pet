@@ -77,7 +77,36 @@ tries per token. Look: `token` / `toss` in the theme; physics and tolerances: `t
 
 Hold right-click on the pet: 7 slots fan out around it. Move onto a slot and release to pick it;
 releasing in the middle or on an empty (dashed) slot does nothing. Slot actions are generic IDs in
-`balance.json` (`menu.items`, currently just `"toss"` in slot 1); colors are `menu` in the theme.
+`balance.json` (`menu.items`: `"toss"` in slot 1, `"board"` in slot 2); colors are `menu` in the theme.
+
+## Message board (הפשקביל)
+
+Anyone can post a one-line headline to a board that every pet reads. Hold right-click on the pet →
+newspaper slot (slot 2) opens a blank front page above the pet: type the headline, optionally sign it
+(the name is remembered), Enter to send. Every pet polls the board (`board.pollSec`) and spins each
+new post in as a miniature front page of *הפשקביל* floating above the pet for `board.showSec`
+(hover to keep it up; the "סגירה" button closes it early and fills up as its time runs out). A pet that was away only shows the latest `board.maxBacklog`;
+a brand-new pet shows just the current headline. Posts under `board.breakingMin` old get a "מבזק" stamp.
+Look: `board` in the theme; words: `text.board`; numbers and the server URL: `board` in `balance.json`.
+
+The board lives in `server/`, a Cloudflare Worker + D1 (SQLite):
+
+```sh
+cd server && npm install
+npx wrangler login
+npx wrangler d1 create hapashkevil-board   # paste the database_id into wrangler.toml
+npm run db:remote                          # create the table
+npx wrangler secret put ADMIN_TOKEN        # for deleting posts
+npm run deploy                             # prints https://hapashkevil-board.<you>.workers.dev
+```
+
+Put that URL in `board.endpoint` in `data/balance.json` and ship a release. The server trims posts to
+120 characters (names 20), strips control/bidi-override characters, and allows one post per IP per
+minute (`[vars]` in `wrangler.toml`). Take a post down with
+`curl -X DELETE <url>/posts/<id> -H "Authorization: Bearer <ADMIN_TOKEN>"`.
+
+Local testing: `cd server && npm run db:local && npm run dev`, then run the pet with
+`VITE_BOARD_URL=http://localhost:8787 npm run tauri dev`.
 
 ## Snooze portal
 
