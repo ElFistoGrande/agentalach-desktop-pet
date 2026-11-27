@@ -61,6 +61,8 @@ Every visible word, color and animation comes from the theme.
 - **Click-through:** the window ignores the mouse until the cursor is over the
   pet (checked every 50 ms), then it accepts clicks.
 - **Save:** `~/Library/Application Support/dev.local.desktop-pet/save.json`.
+  Dev builds (`npm run tauri dev`) use `save-dev.json` in the same folder instead, so you can
+  run the dev pet next to the installed one without them overwriting each other's save.
   The game autosaves and also saves on refill and quit. To change the save format,
   bump `save.version` in `balance.json` and add a step to `migrations` in `src/save.ts`.
 

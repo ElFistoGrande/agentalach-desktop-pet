@@ -23,7 +23,9 @@ struct Tray {
 fn save_path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir.join("save.json"))
+    // Dev builds (`tauri dev`) keep their own save so they never touch the installed app's pet.
+    let name = if cfg!(debug_assertions) { "save-dev.json" } else { "save.json" };
+    Ok(dir.join(name))
 }
 
 #[tauri::command]
