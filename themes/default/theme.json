@@ -103,6 +103,9 @@
       }
     ]
   },
+  "intro": {
+    "title": "אַגענטעלאַך"
+  },
   "currency": {
     "name": "coins",
     "short": "c",
@@ -367,17 +370,22 @@
   },
   "text": {
     "click": [
-      "Hehe!",
-      "Again!",
+      "הי הי, זה מדגדג!",
+      "אוי, אַ מחיה!",
       "♥ ♥ ♥",
-      "That tickles!"
+      "נו, עוד פעם!",
+      "זייער גוט!",
+      "אַ גוטן טאָג!"
     ],
-    "clickCooldown": "Give me a sec…",
-    "refilled": "Ahh, much better!",
-    "refillTooPoor": "Not enough {currency}",
-    "awayTitle": "While you were away ({time}):",
-    "awayEarned": "+{amount} {currency}",
-    "awayNeed": "{name} {from}% → {to}%",
+    "clickCooldown": "וואַרט אַ רגע…",
+    "refilled": "אַ מחיה! עכשיו אני כמו חדש",
+    "refillTooPoor": "אוי וויי, אין מספיק {currency}",
+    "awayTitle": "נו, וווּ ביסטו געווען? ({time})",
+    "awayEarned": "הרווחתי {amount} {currency}",
+    "awayNeed": "{name}: {from}% ← {to}%",
+    "awayTime": { "hm": "{h} שעות ו־{m} דקות", "m": "{m} דקות" },
+    "speechCurrency": "מטבעות",
+    "speechNeeds": { "need_a": "רעב", "need_b": "אנרגיה", "need_c": "אהבה" },
     "trayCurrency": "{amount} {currency}  (×{mult})",
     "trayNeed": "{name}: {pct}%",
     "trayState": "{pet} is {state}",
@@ -399,10 +407,10 @@
     "tossAction": "Toss a {token}",
     "tokenName": "token",
     "tossCatch": [
-      "Got it!",
-      "Wheee!",
-      "Again, again!",
-      "Yum!"
+      "געכאַפּט!",
+      "מזל טוב!",
+      "עוד פעם, עוד פעם!",
+      "טעם גן עדן!"
     ],
     "snoozeNotches": [
       "15m",

@@ -57,6 +57,7 @@ export interface Theme {
   menu: { slotFill: string; slotFillActive: string; ring: string; emptyRing: string; labelBg: string; labelText: string };
   portal: PortalStyle;
   snoozePortal: PortalStyle & { label: string; outline: string }; // label = notch text, outline = pet border when snapped
+  intro: { title: string }; // first-launch entry screen
   states: Record<StateId, { animation: string }>;
   animations: Record<string, Animation>;
   text: Record<string, any>;

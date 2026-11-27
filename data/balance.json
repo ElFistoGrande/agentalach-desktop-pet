@@ -90,7 +90,8 @@
     "snapRadiusPx": 30,
     "snapPerSec": 22,
     "gapSec": 0.45,
-    "snapLiftPx": 40
+    "snapLiftPx": 40,
+    "launchDelaySec": 0.6
   },
   "toss": {
     "attempts": 3,

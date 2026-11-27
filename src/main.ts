@@ -6,6 +6,7 @@ import { balance, fmt, NEED_IDS, pick, StateId, theme } from "./config";
 import { advance, chooseState, GameState, multiplier, pet, refill } from "./sim";
 import { loadGame, saveGame } from "./save";
 import { startUpdates } from "./updater";
+import { startIntro } from "./intro";
 import { drawMenu, hoveredSlot, openMenu, PieMenu, slotAction, stepMenu } from "./menu";
 import { Aim, drawAimArc, drawBand, drawToken, findCatch, launchVelocity, newToken, positionAt, pullTarget, spawnSpot, Token } from "./toss";
 import { CANVAS_W, createCanvas, createFxCanvas, draw, drawDropMark, drawPortal, FOOT_PAD, GROUND, petBox, PortalShape } from "./render";
@@ -77,24 +78,31 @@ function setState(state: StateId, holdSec = randBetween(B.decideEverySec)) {
 }
 
 // ---- offline progress -------------------------------------------------------
-function formatDuration(sec: number) {
+/** "1h 5m" by default; `units` = theme templates ({h}, {m}) for the pet's own language. */
+function formatDuration(sec: number, units?: { hm: string; m: string }) {
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+  if (units) return fmt(h ? units.hm : units.m, { h, m });
   return h ? `${h}h ${m}m` : `${m}m`;
+}
+// What the pet says uses its own words for coins and needs (the tray keeps theme.currency/needs names).
+const speechCurrency = (T.speechCurrency as string | undefined) ?? theme.currency.name;
+const speechNeed = (id: string) => (T.speechNeeds?.[id] as string | undefined) ?? theme.needs[id].name;
+
+/** "While you were away" bubble: time gone, coins earned, and each need before → after. */
+function sayAwaySummary(elapsed: number, earned: number, before: Record<string, number>, after: Record<string, number>) {
+  const pct = (n: number) => Math.round(n * 100);
+  say([
+    fmt(T.awayTitle, { time: formatDuration(elapsed, T.awayTime) }),
+    fmt(T.awayEarned, { amount: Math.floor(earned), currency: speechCurrency }),
+    ...NEED_IDS.map((id) => fmt(T.awayNeed, { name: speechNeed(id), from: pct(before[id]), to: pct(after[id]) })),
+  ], balance.offline.summaryShowSec);
 }
 
 if (!loaded.fresh) {
   const elapsed = (lastTick - game.lastSeen) / 1000;
   const before = { ...game.needs };
   const earned = advance(game, elapsed);
-  if (elapsed >= balance.offline.minSecondsForSummary) {
-    const pct = (n: number) => Math.round(n * 100);
-    say([
-      fmt(T.awayTitle, { time: formatDuration(elapsed) }),
-      fmt(T.awayEarned, { amount: Math.floor(earned), currency: theme.currency.name }),
-      ...NEED_IDS.map((id) =>
-        fmt(T.awayNeed, { name: theme.needs[id].name, from: pct(before[id]), to: pct(game.needs[id]) })),
-    ], balance.offline.summaryShowSec);
-  }
+  if (elapsed >= balance.offline.minSecondsForSummary) sayAwaySummary(elapsed, earned, before, game.needs);
 }
 setState(chooseState(game));
 
@@ -115,8 +123,16 @@ function logicTick() {
 }
 setInterval(logicTick, balance.logicTickMs);
 
+/**
+ * The pet's canvas is only CANVAS_H tall with the ground near its bottom. When the pet is higher
+ * than fits (long portal falls, top snooze notch), raise the whole canvas instead of drawing the
+ * pet off its top edge.
+ */
+const AIR_IN_CANVAS = 120;
+const canvasLift = () => Math.max(0, petState.air - AIR_IN_CANVAS);
+
 function positionCanvas() {
-  canvas.style.transform = `translate(${petState.x - CANVAS_W / 2}px, ${petState.groundY - GROUND}px)`;
+  canvas.style.transform = `translate(${petState.x - CANVAS_W / 2}px, ${petState.groundY - GROUND - canvasLift()}px)`;
 }
 
 // ---- pick-up "pop": a spring on the pet's scale --------------------------------------
@@ -186,7 +202,11 @@ let entry: Portal | null = null;
 let exit: Portal | null = null;
 let snoozer: Portal | null = null; // red "snooze" portal in the bottom-right corner while dragging
 // via = the portal it fell into; minutes > 0 = that was the snooze portal (sleep that long)
-let transit: null | { phase: "enter" | "gap" | "exit"; wait: number; via?: Portal; minutes?: number } = null;
+// drop = how far above the ground the exit portal opens (default PB.dropHeightPx);
+// arrive = launch / end-of-snooze drop-in: landing doesn't count as the user placing the pet
+let transit: null | {
+  phase: "enter" | "gap" | "exit"; wait: number; via?: Portal; minutes?: number; drop?: number; arrive?: boolean;
+} = null;
 let fxDirty = false;
 const SN = balance.snooze;
 
@@ -431,21 +451,24 @@ function stepTransit(dt: number) {
   } else if (transit.phase === "gap") {
     transit.wait -= dt;
     if (transit.wait <= 0) {
-      exit = openPortal(petState.x, petState.groundY - FOOT_PAD - PB.dropHeightPx);
-      transit = { phase: "exit", wait: PB.exitDelaySec };
+      const drop = transit.drop ?? PB.dropHeightPx;
+      exit = openPortal(petState.x, petState.groundY - FOOT_PAD - drop);
+      transit = { phase: "exit", wait: PB.exitDelaySec, drop, arrive: transit.arrive };
     }
-  } else if (transit.phase === "exit" && exit) {
+  } else if (transit.phase === "exit") {
+    // keeps falling after the exit portal has closed (long drops, e.g. the entry screen's)
     if (transit.wait > 0) {
       transit.wait -= dt;
       return;
     }
     fall();
-    if (exit.opening && petState.air + PET_FULL_H < PB.dropHeightPx) exit.opening = false; // fully out
+    if (exit?.opening && petState.air + PET_FULL_H < (transit.drop ?? PB.dropHeightPx)) exit.opening = false; // fully out
     if (petState.air <= 0) {
       petState.air = petState.fallSpeed = 0;
+      const arrived = transit.arrive;
       transit = null;
       if (exit) exit.opening = false;
-      settleAt(petState.x, petState.groundY);
+      if (!arrived) settleAt(petState.x, petState.groundY);
       setState("land", B.landSec);
       kickSpring(1, -SP.landKick);
     }
@@ -467,14 +490,29 @@ function startSnooze(minutes: number) {
 /** Snooze over: drop back out of a portal above its old spot. */
 function wakeUp() {
   game.snoozeUntil = 0;
-  petState.x = petState.targetX = home.x;
-  petState.groundY = home.y;
-  petState.air = PB.dropHeightPx;
-  petState.fallSpeed = 0;
-  swing.lastX = home.x;
-  transit = { phase: "gap", wait: 0 }; // opens the exit portal right away
+  dropIn(0);
   saveGame(game, Date.now());
 }
+/** Arrive by falling out of a portal `drop` px above (x, groundY), after `delaySec` of nothing. */
+function dropIn(delaySec: number, drop = PB.dropHeightPx, x = home.x, groundY = home.y) {
+  petState.x = petState.targetX = clampX(x);
+  petState.groundY = groundY;
+  petState.air = drop;
+  petState.fallSpeed = 0;
+  swing.lastX = petState.x;
+  transit = { phase: "gap", wait: delaySec, drop, arrive: true };
+}
+// On launch the pet drops in through a portal instead of popping into view (unless it's away snoozing).
+// The very first launch (or VITE_PET_INTRO=1) plays the entry screen first, and the portal opens under its title.
+/** Entry screen, then the pet drops out of a portal under its title onto the bottom edge. */
+async function playIntro() {
+  document.querySelector(".intro")?.remove(); // replaying mid-intro: start over
+  const intro = await startIntro();
+  const ground = clampY(window.innerHeight); // always lands on the bottom edge
+  dropIn(intro.portalInSec, Math.max(PB.dropHeightPx, ground - FOOT_PAD - intro.portalY), intro.portalX, ground);
+}
+if (loaded.fresh || import.meta.env.VITE_PET_INTRO === "1") await playIntro();
+else if (!isSnoozing()) dropIn(PB.launchDelaySec);
 
 /** Remember where the pet ended up (it stays and wanders around there). */
 function settleAt(x: number, y: number) {
@@ -489,7 +527,7 @@ function portalView(): { mask: (PortalShape & { keep: "above" | "below" }) | nul
   const p = transit?.phase === "enter" ? (transit.via ?? null) : transit?.phase === "exit" ? exit : null;
   if (!p) return { mask: null };
   const shape = portalShape(p);
-  const local = { ...shape, x: p.x - (petState.x - CANVAS_W / 2), y: p.y - (petState.groundY - GROUND) };
+  const local = { ...shape, x: p.x - (petState.x - CANVAS_W / 2), y: p.y - (petState.groundY - GROUND - canvasLift()) };
   return { mask: { ...local, keep: transit!.phase === "enter" ? "above" : "below" } };
 }
 
@@ -547,15 +585,24 @@ let lastFrame = performance.now();
 let lastDraw = 0;
 function renderLoop(t: number) {
   requestAnimationFrame(renderLoop);
-  const dt = Math.min((t - lastFrame) / 1000, 1 / 20);
+  // Simulate the real time since the last frame (up to 0.5 s, e.g. after system sleep) in small
+  // slices, so a throttled or janky frame rate never turns falls and springs into slow motion.
+  const elapsed = Math.min((t - lastFrame) / 1000, 0.5);
   lastFrame = t;
-  const springing = stepSpring(dt);
-  stepAir(dt);
-  stepSwing(dt);
-  if (drag?.moved) followCursor(dt);
-  const hudMoving = stepHud(dt);
-  const portals = stepPortals(dt);
-  const tossing = stepToss(dt);
+  let springing = false, hudMoving = false, portals = false, tossing = false;
+  for (let left = elapsed; ; ) {
+    const step = Math.min(left, 1 / 60);
+    left -= step;
+    springing = stepSpring(step);
+    stepAir(step);
+    stepSwing(step);
+    if (drag?.moved) followCursor(step);
+    hudMoving = stepHud(step);
+    portals = stepPortals(step);
+    tossing = stepToss(step);
+    if (left <= 1e-6) break;
+  }
+  const dt = elapsed;
   if (menu && !stepMenu(menu, dt)) menu = null;
   drawFx(portals || tossing);
   stepParticles(dt);
@@ -590,11 +637,12 @@ function renderFrame(t: number, dt: number) {
   positionCanvas();
   draw(ctx, {
     state: petState.state, facing: petState.facing, needs: game.needs, currency: game.currency,
-    bubble: bubble?.lines ?? null, hud: hud.value, scale: spring.value, air: petState.air, swing: swing.angle,
-    shadow: transit?.phase !== "enter", ...portalView(),
+    bubble: bubble?.lines ?? null, hud: hud.value, scale: spring.value, air: petState.air - canvasLift(), swing: swing.angle,
+    // raised canvas: the real ground is below it, and the shadow is faint that high anyway
+    shadow: transit?.phase !== "enter" && canvasLift() === 0, ...portalView(),
     flash: flashAmount(),
     outlineColor: snoozer && ((snapTo?.portal === snoozer && snap > 0.5) || transit?.via === snoozer) ? theme.snoozePortal.outline : null,
-  }, (t - petState.since) / 1000);
+  }, Math.max(0, t - petState.since) / 1000); // since can be a hair after this frame's timestamp
 }
 
 // ---- click-through except over the pet --------------------------------------------
@@ -811,7 +859,7 @@ await listen("tray-refill", () => {
     setState("happy", B.happyDurationSec);
     say([T.refilled]);
     saveGame(game, Date.now());
-  } else say([fmt(T.refillTooPoor, { currency: theme.currency.name })]);
+  } else say([fmt(T.refillTooPoor, { currency: speechCurrency })]);
   updateTray();
 });
 
@@ -825,6 +873,33 @@ await listen("tray-quit", async () => {
   await saveGame(game, Date.now());
   await invoke("quit_app");
 });
+
+// ---- dev menu (debug builds only: the tray's "Dev" submenu sends these) ------------------
+if (import.meta.env.DEV) {
+  const lines: string[] = [
+    ...T.click, T.clickCooldown, ...T.tossCatch, T.refilled, fmt(T.refillTooPoor, { currency: speechCurrency }),
+  ];
+  let nextLine = 0;
+  // free to start something new: not mid-drag/toss/portal (a pending arrival can be restarted)
+  const idle = () => !drag && !leap && !aim && !token && (!transit || (transit.arrive && transit.phase === "gap"));
+  await listen<string>("dev", ({ payload }) => {
+    if (payload === "reload") return location.reload();
+    if (payload === "say") return say([lines[nextLine++ % lines.length]]);
+    if (payload === "away") {
+      const before = Object.fromEntries(NEED_IDS.map((id) => [id, 1]));
+      const after = Object.fromEntries(NEED_IDS.map((id, i) => [id, 0.75 - i * 0.12]));
+      return sayAwaySummary(65 * 60, 162, before, after);
+    }
+    if (!idle()) return;
+    if (payload === "intro" || payload === "dropIn") {
+      game.snoozeUntil = 0;
+      bubble = null;
+      if (payload === "intro") playIntro();
+      else dropIn(0.3);
+    } else if (payload === "snooze" && !isSnoozing()) startSnooze(10 / 60); // wakes on the next tick after 10 s
+    updateTray();
+  });
+}
 
 window.addEventListener("beforeunload", () => saveGame(game, Date.now()));
 

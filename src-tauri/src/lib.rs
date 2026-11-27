@@ -4,7 +4,7 @@
 use std::{fs, path::PathBuf, sync::Mutex, thread, time::Duration};
 use tauri::{
     image::Image,
-    menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem},
+    menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::TrayIconBuilder,
     AppHandle, Emitter, Manager, State, Wry,
 };
@@ -84,10 +84,15 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
     let wake = MenuItem::with_id(app, "wake", "Wake up", false, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
+    let dev = if cfg!(debug_assertions) { Some(dev_menu(app)?) } else { None };
 
     let mut items: Vec<&dyn IsMenuItem<Wry>> =
         stats.iter().map(|s| s as &dyn IsMenuItem<Wry>).collect();
-    items.extend([&sep as &dyn IsMenuItem<Wry>, &refill, &toss, &wake, &quit]);
+    items.extend([&sep as &dyn IsMenuItem<Wry>, &refill, &toss, &wake]);
+    if let Some(dev) = &dev {
+        items.push(dev);
+    }
+    items.push(&quit);
     let menu = Menu::with_items(app, &items)?;
 
     TrayIconBuilder::with_id("main")
@@ -104,6 +109,9 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
             }
             "wake" => {
                 let _ = app.emit("tray-wake", ());
+            }
+            id if id.starts_with("dev:") => {
+                let _ = app.emit("dev", &id["dev:".len()..]);
             }
             "quit" => {
                 // Frontend saves then calls quit_app; exit anyway if it doesn't answer.
@@ -126,6 +134,20 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
         wake,
         quit,
     })
+}
+
+/// Debug builds only: a "Dev" submenu whose items are sent to the frontend as `dev` events
+/// (payload = the part after "dev:"), to replay animations while tuning them.
+fn dev_menu(app: &tauri::App) -> tauri::Result<Submenu<Wry>> {
+    let item = |id: &str, label: &str| MenuItem::with_id(app, format!("dev:{id}"), label, true, None::<&str>);
+    let intro = item("intro", "Replay entry screen")?;
+    let drop_in = item("dropIn", "Replay portal drop-in")?;
+    let snooze = item("snooze", "Snooze for 10 seconds")?;
+    let away = item("away", "Show \"while you were away\"")?;
+    let say = item("say", "Say next line")?;
+    let sep = PredefinedMenuItem::separator(app)?;
+    let reload = item("reload", "Reload")?;
+    Submenu::with_items(app, "Dev", true, &[&intro, &drop_in, &snooze, &away, &say, &sep, &reload])
 }
 
 /// Dev-only (PET_DEV_POPUP_MENU=1): pops the tray menu under the tray icon after a few

@@ -408,8 +408,14 @@ function drawBubble(ctx: CanvasRenderingContext2D, lines: string[], cx: number, 
   ctx.lineWidth = 1;
   ctx.stroke();
   ctx.fillStyle = "#222";
-  ctx.textAlign = "left";
-  lines.forEach((l, i) => ctx.fillText(l, x + pad, y + pad + 10 + i * lh));
+  lines.forEach((l, i) => {
+    // Hebrew/Yiddish lines run right-to-left: lay them out RTL, right-aligned, so punctuation lands right
+    const rtl = /[\u0590-\u05FF]/.test(l);
+    ctx.direction = rtl ? "rtl" : "ltr";
+    ctx.textAlign = rtl ? "right" : "left";
+    ctx.fillText(l, rtl ? x + w - pad : x + pad, y + pad + 10 + i * lh);
+  });
+  ctx.direction = "ltr";
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, fill: string) {
