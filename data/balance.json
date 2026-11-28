@@ -90,7 +90,7 @@
     "summaryShowSec": 10
   },
   "save": {
-    "version": 6,
+    "version": 7,
     "autosaveSec": 15,
     "legacyMaxCoins": 500
   },
@@ -150,7 +150,9 @@
       "board",
       "refill",
       "feed",
-      "shop"
+      "shop",
+      "shortcut:0",
+      "shortcut:1"
     ],
     "radiusPx": 82,
     "slotRadiusPx": 22,

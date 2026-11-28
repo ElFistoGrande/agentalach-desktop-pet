@@ -1,5 +1,6 @@
 // Pure game logic. Time advances analytically, so 1s ticks and 8h offline gaps use the same math.
 import { balance, NEED_IDS, randomName, StateId } from "./config";
+import type { Shortcut } from "./shortcuts";
 
 export interface GameState {
   saveVersion: number;
@@ -12,6 +13,7 @@ export interface GameState {
   snoozeUntil: number; // epoch ms; while in the future the pet is away (snoozing), 0 = awake
   board: { seen: number; name: string }; // message board: last post id fetched, remembered byline
   shop: { owned: string[]; equipped: Record<string, string> }; // bought item ids; slot id → worn item id
+  shortcuts: (Shortcut | null)[]; // the pie menu's "shortcut:N" slots (launch an app/site, lock, screenshot)
 }
 
 export function newGame(now: number): GameState {
@@ -26,6 +28,7 @@ export function newGame(now: number): GameState {
     snoozeUntil: 0,
     board: { seen: 0, name: "" },
     shop: { owned: [], equipped: {} },
+    shortcuts: [],
   };
 }
 

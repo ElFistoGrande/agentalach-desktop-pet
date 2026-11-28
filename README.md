@@ -104,7 +104,16 @@ coins and re-sign. This stops casual edits, not determined cheaters.
 Hold right-click on the pet: 7 slots fan out around it. Move onto a slot and release to pick it;
 releasing on an empty (dashed) slot does nothing. Or just right-click (two-finger tap / ctrl-click on a
 trackpad) without moving: the menu stays open, click a slot to pick it, anywhere else or Esc to close. Slot actions are generic IDs in
-`balance.json` (`menu.items`: `"toss"` in slot 1, `"board"` in slot 2, `"refill"` (feed & pamper, same as the tray item) in slot 3, `"feed"` (read the whole הפשקביל) in slot 4, `"shop"` in slot 5); colors are `menu` in the theme.
+`balance.json` (`menu.items`: `"toss"` in slot 1, `"board"` in slot 2, `"refill"` (feed & pamper, same as the tray item) in slot 3, `"feed"` (read the whole הפשקביל) in slot 4, `"shop"` in slot 5, `"shortcut:0"` / `"shortcut:1"` in slots 6–7); colors are `menu` in the theme.
+
+### Shortcuts
+
+The last two slots are the player's own shortcuts. An empty one (dashed, with a +) opens a picker: lock
+the screen, an area screenshot copied to the clipboard (like ⌃⇧⌘4), a website (http/https only), or any
+installed app (searchable, with its real icon). After that the slot runs it; ⌥-click (or release with ⌥
+held) to change or remove it. They live in the save (`shortcuts`); the work is done by `run_shortcut`
+in `lib.rs` (lock uses `SACLockScreenImmediate`, so no Accessibility permission is needed). The first
+screenshot asks for Screen Recording permission. Words: `text.shortcuts`.
 
 ## Shop (המכולת)
 

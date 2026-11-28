@@ -3,7 +3,7 @@
 
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
-use std::{fs, path::PathBuf, sync::Mutex, thread, time::Duration};
+use std::{fs, path::PathBuf, process::Command, sync::Mutex, thread, time::Duration};
 use tauri::{
     image::Image,
     menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
@@ -152,6 +152,127 @@ fn update_tray(
     t.quit.set_text(esc(&quit)).map_err(|e| e.to_string())
 }
 
+// ---- pie-menu shortcuts: launch an app or website, lock the screen, screenshot to the clipboard ----
+
+/// Installed apps ({name, path}), sorted by name: the usual app folders plus one level of subfolders
+/// (Utilities, vendor folders like "Microsoft Office").
+#[tauri::command]
+fn list_apps() -> Vec<serde_json::Value> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let roots = [
+        "/Applications".to_string(),
+        "/System/Applications".to_string(),
+        format!("{home}/Applications"),
+    ];
+    let mut apps: Vec<(String, String)> = Vec::new();
+    fn scan(dir: &std::path::Path, depth: u8, apps: &mut Vec<(String, String)>) {
+        let Ok(entries) = fs::read_dir(dir) else { return };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().is_some_and(|e| e == "app") {
+                let name = path.file_stem().unwrap_or_default().to_string_lossy().to_string();
+                apps.push((name, path.to_string_lossy().to_string()));
+            } else if depth > 0 && path.is_dir() {
+                scan(&path, depth - 1, apps);
+            }
+        }
+    }
+    for root in &roots {
+        scan(std::path::Path::new(root), 1, &mut apps);
+    }
+    apps.sort_by_key(|(name, _)| name.to_lowercase());
+    apps.dedup_by(|a, b| a.0 == b.0); // same app in two places: keep the first
+    apps.into_iter()
+        .map(|(name, path)| serde_json::json!({ "name": name, "path": path }))
+        .collect()
+}
+
+/// Finder icons for files/apps, as base64 PNGs (96 px; "" where it failed), in the same order.
+/// One JXA run draws them all, so a whole list costs one process (~10 ms per icon).
+#[tauri::command]
+async fn app_icons(paths: Vec<String>) -> Result<Vec<String>, String> {
+    const SCRIPT: &str = r#"
+ObjC.import('AppKit');
+function run(argv) {
+  var size = 96, out = [], ws = $.NSWorkspace.sharedWorkspace;
+  for (var i = 0; i < argv.length; i++) {
+    try {
+      var img = ws.iconForFile(argv[i]);
+      var rep = $.NSBitmapImageRep.alloc.initWithBitmapDataPlanesPixelsWidePixelsHighBitsPerSampleSamplesPerPixelHasAlphaIsPlanarColorSpaceNameBytesPerRowBitsPerPixel(null, size, size, 8, 4, true, false, $.NSDeviceRGBColorSpace, 0, 0);
+      $.NSGraphicsContext.saveGraphicsState;
+      $.NSGraphicsContext.setCurrentContext($.NSGraphicsContext.graphicsContextWithBitmapImageRep(rep));
+      img.drawInRectFromRectOperationFraction($.NSMakeRect(0, 0, size, size), $.NSZeroRect, $.NSCompositingOperationCopy, 1);
+      $.NSGraphicsContext.restoreGraphicsState;
+      out.push(rep.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $()).base64EncodedStringWithOptions(0).js);
+    } catch (e) { out.push(""); }
+  }
+  return out.join("\n");
+}"#;
+    if paths.is_empty() {
+        return Ok(vec![]);
+    }
+    let out = Command::new("osascript")
+        .args(["-l", "JavaScript", "-e", SCRIPT])
+        .args(&paths)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).to_string());
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut icons: Vec<String> = text.trim_end_matches('\n').split('\n').map(str::to_string).collect();
+    icons.resize(paths.len(), String::new());
+    Ok(icons)
+}
+
+/// Lock the screen right away (like Ctrl-Cmd-Q). Uses the login framework's SACLockScreenImmediate,
+/// which needs no Accessibility permission; falls back to sleeping the display.
+#[cfg(target_os = "macos")]
+fn lock_screen() -> Result<(), String> {
+    use std::ffi::{c_char, c_int, c_void, CStr};
+    extern "C" {
+        fn dlopen(path: *const c_char, mode: c_int) -> *mut c_void;
+        fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+    }
+    const LOGIN: &CStr = c"/System/Library/PrivateFrameworks/login.framework/Versions/Current/login";
+    unsafe {
+        let lib = dlopen(LOGIN.as_ptr(), 1 /* RTLD_LAZY */);
+        if !lib.is_null() {
+            let sym = dlsym(lib, c"SACLockScreenImmediate".as_ptr());
+            if !sym.is_null() {
+                let lock: extern "C" fn() -> c_int = std::mem::transmute(sym);
+                lock();
+                return Ok(());
+            }
+        }
+    }
+    Command::new("pmset").arg("displaysleepnow").spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn lock_screen() -> Result<(), String> {
+    Err("not supported on this platform".into())
+}
+
+/// Run a pie-menu shortcut. kind: "app" (target = .app path), "url" (http/https only), "lock",
+/// "screenshot" (pick an area, copied to the clipboard, like Ctrl-Shift-Cmd-4).
+#[tauri::command]
+fn run_shortcut(kind: String, target: Option<String>) -> Result<(), String> {
+    let target = target.unwrap_or_default();
+    let spawned = match kind.as_str() {
+        "app" if target.ends_with(".app") && std::path::Path::new(&target).exists() => {
+            Command::new("open").arg("-a").arg(&target).spawn()
+        }
+        "url" if target.starts_with("https://") || target.starts_with("http://") => {
+            Command::new("open").arg(&target).spawn()
+        }
+        "lock" => return lock_screen(),
+        "screenshot" => Command::new("screencapture").args(["-i", "-c"]).spawn(),
+        _ => return Err(format!("can't run {kind} shortcut: {target}")),
+    };
+    spawned.map(|_| ()).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn quit_app(app: AppHandle) {
     app.exit(0);
@@ -292,8 +413,33 @@ pub fn run() {
             load_save,
             write_save,
             update_tray,
+            list_apps,
+            app_icons,
+            run_shortcut,
             quit_app
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod shortcut_tests {
+    use super::*;
+
+    #[test]
+    fn finds_apps_and_their_icons() {
+        let apps = list_apps();
+        let calc = apps.iter().find(|a| a["name"] == "Calculator").expect("Calculator is listed");
+        let path = calc["path"].as_str().unwrap().to_string();
+        let icons = tauri::async_runtime::block_on(app_icons(vec![path, "/nope.app".into()])).unwrap();
+        assert_eq!(icons.len(), 2);
+        assert!(icons[0].len() > 1000, "a real PNG");
+    }
+
+    #[test]
+    fn refuses_odd_targets() {
+        assert!(run_shortcut("url".into(), Some("file:///etc/passwd".into())).is_err());
+        assert!(run_shortcut("app".into(), Some("/bin/sh".into())).is_err());
+        assert!(run_shortcut("rm".into(), None).is_err());
+    }
 }

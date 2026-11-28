@@ -11,6 +11,7 @@ import { startIntro } from "./intro";
 import { boardActive, boardBusy, closeComposer, closeFeed, compose, openFeed, overBoard, startBoard, stepBoard } from "./board";
 import { panelDragging } from "./drag";
 import { closeShop, currentOutfit, openShop, overShop, shopOpen, startShop, stepShop } from "./shop";
+import { closePicker, overPicker, pickerOpen, pickShortcut, shortcutSlot, startShortcuts, stepShortcuts } from "./shortcuts";
 import { drawMenu, hoveredSlot, openMenu, PieMenu, slotAction, stepMenu } from "./menu";
 import { Aim, drawAimArc, drawBand, drawToken, findCatch, launchVelocity, newToken, positionAt, pullTarget, spawnSpot, Token } from "./toss";
 import { CANVAS_W, createCanvas, createFxCanvas, draw, drawDropMark, drawPortal, FOOT_PAD, GROUND, petBox, PortalShape } from "./render";
@@ -723,6 +724,7 @@ function renderLoop(t: number) {
   const petHere = !isSnoozing() && !transit && !drag && !petState.air;
   stepBoard(dt, petState.x, headY, petHere && !shopOpen()); // headlines wait while shopping
   stepShop(petState.x, headY);
+  stepShortcuts(petState.x, headY);
   if (menu && !stepMenu(menu, dt)) menu = null;
   drawFx(portals || tossing);
   stepParticles(dt);
@@ -791,7 +793,8 @@ setInterval(async () => {
     hovered = over;
     const tokenHover = overToken((cursor.x - origin.x) / scale, (cursor.y - origin.y) / scale);
     const boardHover = boardActive() && overBoard((cursor.x - origin.x) / scale, (cursor.y - origin.y) / scale);
-    const shopHover = overShop((cursor.x - origin.x) / scale, (cursor.y - origin.y) / scale);
+    const shopHover = overShop((cursor.x - origin.x) / scale, (cursor.y - origin.y) / scale)
+      || overPicker((cursor.x - origin.x) / scale, (cursor.y - origin.y) / scale);
     const wantInput = over || tokenHover || boardHover || shopHover || panelDragging() || drag !== null || aim !== null || (menu !== null && !menu.closing); // keep mouse events for whole drags
     if (wantInput === ignoring) {
       ignoring = !wantInput;
@@ -879,16 +882,23 @@ window.addEventListener("mousedown", (e) => {
   e.preventDefault();
   e.stopPropagation();
   menu.cursor = { x: e.clientX, y: e.clientY };
-  pickSlot(slotAction(hoveredSlot(menu)));
+  pickSlot(slotAction(hoveredSlot(menu)), e.altKey);
 }, true);
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && menu && !menu.closing) pickSlot("");
 });
 
-function pickSlot(action: string) {
+/** `edit` (⌥ held): on a shortcut slot, change it instead of running it. */
+function pickSlot(action: string, edit = false) {
   if (!menu) return;
   menu.closing = true;
   document.body.style.cursor = "default";
+  const sc = shortcutSlot(action);
+  if (sc !== null) {
+    if (edit || !game.shortcuts[sc]) closeShop(), closeComposer(), closeFeed(); // the picker opens: one panel at a time
+    return pickShortcut(sc, edit);
+  }
+  if (action === "board" || action === "feed" || action === "shop") closePicker();
   if (action === "board" || action === "feed") closeShop(); // one panel at a time
   if (action === "toss") startToss();
   else if (action === "board") compose();
@@ -948,7 +958,7 @@ window.addEventListener("mouseup", (e) => {
     if (tap || slot === null) {
       menu.sticky = true; // a click, not a hold: keep it open and let the next click choose
       document.body.style.cursor = "default";
-    } else pickSlot(slotAction(slot));
+    } else pickSlot(slotAction(slot), e.altKey);
     return;
   }
   if (e.button !== 0) return;
@@ -1136,8 +1146,16 @@ startShop({
   focusWindow: () => win.setFocus(),
 });
 
+// Pie-menu shortcuts: launch an app or a website, lock the screen, screenshot to the clipboard.
+startShortcuts({
+  list: game.shortcuts,
+  save: () => saveGame(game, Date.now()),
+  focusWindow: () => win.setFocus(),
+  failed: () => say([T.shortcuts.failed]),
+});
+
 // New versions install themselves, but only restart while nobody is playing with the pet.
 startUpdates(
-  () => !!(drag || transit || menu || token || aim || leap || boardBusy() || shopOpen()),
+  () => !!(drag || transit || menu || token || aim || leap || boardBusy() || shopOpen() || pickerOpen()),
   () => saveGame(game, Date.now()),
 );

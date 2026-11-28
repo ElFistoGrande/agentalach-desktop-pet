@@ -2,6 +2,7 @@
 // or just right-click / two-finger tap (no movement) and the menu stays open to click a slot.
 // Slot actions are generic IDs from balance.json (menu.items); look and labels come from the theme.
 import { balance, fmt, theme } from "./config";
+import { drawShortcutIcon, shortcutAt, shortcutLabel, shortcutSlot } from "./shortcuts";
 import { drawToken, newToken, Vec } from "./toss";
 
 const MB = balance.menu;
@@ -64,6 +65,8 @@ export function drawMenu(ctx: CanvasRenderingContext2D, m: PieMenu, enabled: (ac
     const p = slotPos(m, i);
     const pos = { x: m.center.x + (p.x - m.center.x) * k, y: m.center.y + (p.y - m.center.y) * k };
     const action = slotAction(i);
+    const sc = shortcutSlot(action);
+    const unset = !action || (sc !== null && !shortcutAt(sc)); // dashed ring
     const active = sel === i;
     const r = MB.slotRadiusPx * k * (active ? 1.15 : 1);
     ctx.save();
@@ -73,8 +76,8 @@ export function drawMenu(ctx: CanvasRenderingContext2D, m: PieMenu, enabled: (ac
     ctx.fillStyle = active ? M.slotFillActive : M.slotFill;
     ctx.fill();
     ctx.lineWidth = active ? 2 : 1.5;
-    ctx.strokeStyle = action ? M.ring : M.emptyRing;
-    if (!action) ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = unset ? M.emptyRing : M.ring;
+    if (unset) ctx.setLineDash([4, 4]);
     ctx.stroke();
     ctx.setLineDash([]);
     if (action === "toss") {
@@ -85,6 +88,7 @@ export function drawMenu(ctx: CanvasRenderingContext2D, m: PieMenu, enabled: (ac
     else if (action === "refill") drawBowlIcon(ctx, pos.x, pos.y, r / MB.slotRadiusPx);
     else if (action === "feed") drawStackIcon(ctx, pos.x, pos.y, r / MB.slotRadiusPx);
     else if (action === "shop") drawBagIcon(ctx, pos.x, pos.y, r / MB.slotRadiusPx);
+    else if (sc !== null) drawShortcutIcon(ctx, sc, pos.x, pos.y, r / MB.slotRadiusPx);
     ctx.restore();
   }
   if (sel !== null && slotAction(sel) && m.t >= 1) drawLabel(ctx, m, slotLabel(slotAction(sel)));
@@ -96,6 +100,8 @@ function slotLabel(action: string): string {
   if (action === "board") return T.board.menuAction;
   if (action === "feed") return T.board.readAction;
   if (action === "shop") return T.shop.menuAction;
+  const sc = shortcutSlot(action);
+  if (sc !== null) return shortcutLabel(sc);
   if (action === "refill") return fmt(T.refillAction, { cost: balance.refill.cost, currency: theme.currency.name });
   return action;
 }

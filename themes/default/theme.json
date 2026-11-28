@@ -518,6 +518,26 @@
       "offline": "הפשקביל עוד לא מחובר לדפוס",
       "tooPoor": "פרסום עולה {cost} {currency}, יש לך רק {have}"
     },
+    "shortcuts": {
+      "add": "Add a shortcut",
+      "editHint": "{name}  ·  ⌥-click to change",
+      "lock": "Lock screen",
+      "screenshot": "Screenshot to clipboard",
+      "title": "Shortcut",
+      "subtitle": "What should this slot do?",
+      "system": "Mac",
+      "website": "Website",
+      "urlPlaceholder": "example.com",
+      "addUrl": "Add",
+      "badUrl": "That doesn't look like a web address",
+      "apps": "Apps",
+      "search": "Search apps…",
+      "loading": "Looking for apps…",
+      "noApps": "No apps match",
+      "remove": "Remove",
+      "dismiss": "Close",
+      "failed": "אוי וויי, זה לא עבד"
+    },
     "shop": {
       "menuAction": "המכולת",
       "masthead": "המכולת",
