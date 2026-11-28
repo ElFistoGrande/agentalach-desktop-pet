@@ -22,6 +22,7 @@ export interface View {
   scale: number; // extra pet scale (spring "pop" on pick-up / drop)
   air: number; // px lifted above the ground; the shadow stays on the ground and shrinks
   swing: number; // extra tilt (radians) from cursor motion, applied to hanging animations
+  squash: number; // landing squash & stretch: > 0 wider and shorter, < 0 taller and narrower (feet stay put)
   shadow: boolean;
   flash: number; // 0..1 orange "fun" light around the pet (after catching a token)
   outlineColor: string | null; // overrides the animation's outline color (e.g. red over the snooze portal)
@@ -189,8 +190,8 @@ export function draw(ctx: CanvasRenderingContext2D, v: View, timeSec: number) {
   const cx = CANVAS_W / 2;
   const ground = GROUND - FOOT_PAD;
   const hang = anim.hang === true;
-  const w = s * (f.sx ?? 1);
-  const h = s * theme.pet.body.height * (f.sy ?? 1);
+  const w = s * (f.sx ?? 1) * (1 + v.squash);
+  const h = s * theme.pet.body.height * (f.sy ?? 1) * (1 - v.squash);
   // Standing: feet stay on the ground and stretch grows upward.
   // Hanging (carried): the grab anchor stays fixed, so stretch pulls the feet down.
   const top = (hang ? ground - s * theme.pet.body.height : ground - h) + (f.dy ?? 0) - v.air;
@@ -423,39 +424,71 @@ function drawPart(ctx: CanvasRenderingContext2D, p: Part, at: At, s: number) {
   }
 }
 
-/** Stats panel, stacked top to bottom: pet name, need bars, currency. Returns the y above it. */
+/** Width of an amount written with the currency sign right after it (no space). */
+function amountWidth(ctx: CanvasRenderingContext2D, amount: string): number {
+  const sign = theme.currency.sign;
+  if (!sign) return ctx.measureText(`${amount} ${theme.currency.short}`).width;
+  return ctx.measureText(amount).width + ctx.measureText(sign.glyph).width + 1.5; // + the bars' overhang
+}
+
+/** Draw an amount + currency sign, left edge at x, on `baseline` (uses the current font and fill). */
+function drawAmount(ctx: CanvasRenderingContext2D, amount: string, x: number, baseline: number) {
+  const sign = theme.currency.sign;
+  ctx.save();
+  ctx.direction = "ltr";
+  ctx.textAlign = "left";
+  if (!sign) {
+    ctx.fillText(`${amount} ${theme.currency.short}`, x, baseline);
+    return ctx.restore();
+  }
+  ctx.fillText(amount, x, baseline);
+  const gx = x + ctx.measureText(amount).width + 0.5;
+  const m = ctx.measureText(sign.glyph);
+  ctx.fillText(sign.glyph, gx, baseline);
+  // bars struck across the glyph, centered on its height, overhanging it a little on both sides
+  const h = m.actualBoundingBoxAscent, w = m.width;
+  for (let i = 0; i < sign.bars; i++) {
+    const by = baseline - h * (0.5 + (i - (sign.bars - 1) / 2) * 0.28);
+    ctx.fillRect(gx - 1, by - 0.6, w + 2, 1.2);
+  }
+  ctx.restore();
+}
+
+/** Stats panel: name and currency on one row (name on its reading side), need bars below. Returns the y above it. */
 function drawHud(ctx: CanvasRenderingContext2D, v: View, cx: number, bottom: number): number {
-  const barW = 70, barH = 4, barGap = 4, pad = 7, nameH = 12, coinH = 12, sectionGap = 6;
+  const barW = 70, barH = 4, barGap = 4, pad = 7, rowH = 12, sectionGap = 6, textGap = 10;
+  const coins = String(Math.floor(v.currency));
   ctx.font = "bold 11px -apple-system, sans-serif";
-  const boxW = Math.max(barW, Math.ceil(ctx.measureText(v.name).width)) + pad * 2; // long names widen the panel
+  const nameW = Math.ceil(ctx.measureText(v.name).width), coinW = Math.ceil(amountWidth(ctx, coins));
+  const boxW = Math.max(barW, nameW + textGap + coinW) + pad * 2; // long names widen the panel
   const barsH = NEED_IDS.length * barH + (NEED_IDS.length - 1) * barGap;
-  const boxH = pad + nameH + sectionGap + barsH + sectionGap + coinH + pad;
+  const boxH = pad + rowH + sectionGap + barsH + pad;
   const x = cx - boxW / 2;
   const y = bottom - boxH;
   roundRect(ctx, x, y, boxW, boxH, 7, theme.hud.panel);
-  ctx.textAlign = "left";
-  ctx.textBaseline = "top";
 
-  ctx.font = "bold 11px -apple-system, sans-serif";
-  ctx.fillStyle = theme.hud.text;
-  const rtl = /[\u0590-\u05FF]/.test(v.name); // Hebrew/Yiddish names read from the right edge
-  ctx.direction = rtl ? "rtl" : "ltr";
-  ctx.textAlign = rtl ? "right" : "left";
-  ctx.fillText(v.name, rtl ? x + boxW - pad : x + pad, y + pad);
+  // Both texts share a baseline that centers a digit's height on the row (Hebrew letters are about as tall),
+  // so letters line up and descenders like ק or ן hang below instead of pulling the name up.
+  const baseline = y + pad + rowH / 2 + ctx.measureText("0").actualBoundingBoxAscent / 2;
+  const text = (t: string, color: string, atRight: boolean, rtl: boolean) => {
+    ctx.direction = rtl ? "rtl" : "ltr";
+    ctx.textAlign = atRight ? "right" : "left";
+    ctx.fillStyle = color;
+    ctx.fillText(t, atRight ? x + boxW - pad : x + pad, baseline);
+  };
+  const rtl = /[\u0590-\u05FF]/.test(v.name); // Hebrew/Yiddish names sit at the right, currency at the left
+  text(v.name, theme.hud.text, rtl, rtl);
+  ctx.fillStyle = theme.currency.color;
+  drawAmount(ctx, coins, rtl ? x + pad : x + boxW - pad - coinW, baseline);
   ctx.direction = "ltr";
   ctx.textAlign = "left";
 
-  const barsTop = y + pad + nameH + sectionGap;
+  const barsTop = y + pad + rowH + sectionGap;
   NEED_IDS.forEach((id, i) => {
     const by = barsTop + i * (barH + barGap);
     roundRect(ctx, x + pad, by, boxW - pad * 2, barH, 2, theme.hud.track);
     roundRect(ctx, x + pad, by, (boxW - pad * 2) * v.needs[id], barH, 2, theme.needs[id].color);
   });
-
-  ctx.font = "bold 11px -apple-system, sans-serif";
-  ctx.fillStyle = theme.currency.color;
-  ctx.fillText(`${Math.floor(v.currency)} ${theme.currency.short}`, x + pad, barsTop + barsH + sectionGap);
-  ctx.textBaseline = "alphabetic";
   return y - 6;
 }
 

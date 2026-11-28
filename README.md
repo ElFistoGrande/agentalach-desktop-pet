@@ -35,6 +35,9 @@ npm run tauri dev
 The pet lives in the menu bar (no Dock icon). Click the pet to pet it. Drag it to
 move it somewhere out of the way: it stays there (saved) and only wanders
 `wanderRadiusPx` around that spot.
+Let go while still moving and you throw it: it flies on, lands a bit lower than where you let go
+(with a little squash and stretch), and skids to a stop. Thrown off the screen, it drops back in
+through a portal. Tuning: `behavior.throw` in `data/balance.json`.
 While you hold it, a portal opens nearby: drop it in (aim the shadow at the portal)
 and it falls out of a second portal somewhere else on screen. Portal colors live in
 the theme (`portal`), sizes and timings in `data/balance.json` (`portal`). Use the

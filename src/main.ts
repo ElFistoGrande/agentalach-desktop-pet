@@ -51,11 +51,13 @@ const petState = {
   air: 0, // px the pet is lifted above its ground (its shadow stays on the ground)
   fallSpeed: 0, // px/s while falling back down after release
   onLand: null as null | (() => void), // runs when a fall reaches the ground
+  fling: null as null | { vx: number }, // thrown: horizontal px/s, carried through the fall and skidded out on landing
 };
 let bubble: { lines: string[]; until: number } | null = null;
 let hovered = false; // stats HUD only shows while the cursor is over the pet
 // dx/dy = pet anchor (x center, feet) minus cursor; eased toward the theme's grab point while carried.
 let drag: { dx: number; dy: number; startX: number; startY: number; cx: number; cy: number; moved: boolean } | null = null;
+const dragTrail: { t: number; x: number; y: number }[] = []; // recent cursor positions while carried, for the throw speed
 
 function say(lines: string[], seconds = 2.5) {
   bubble = { lines, until: Date.now() + seconds * 1000 };
@@ -119,7 +121,7 @@ function logicTick() {
   advance(game, (now - lastTick) / 1000); // real elapsed time, so system sleep is covered too
   lastTick = now;
   if (isSnoozing() && now >= game.snoozeUntil) wakeUp();
-  if (!drag && !transit && !leap && !isSnoozing() && !petState.air && now >= petState.nextDecision) setState(chooseState(game));
+  if (!drag && !transit && !leap && !isSnoozing() && !petState.air && !petState.fling && now >= petState.nextDecision) setState(chooseState(game));
   updateTray();
   if (now - lastSave > balance.save.autosaveSec * 1000) {
     lastSave = now;
@@ -159,27 +161,46 @@ function stepSpring(dt: number): boolean {
   return moving;
 }
 
+// ---- landing squash & stretch after a throw: a small spring on the body's width/height ----------
+const SQ = B.throw.squash;
+const squash = { value: 0, velocity: 0 };
+const kickSquash = (impactSpeed: number) =>
+  (squash.velocity = Math.max(0, squash.velocity) + Math.min(SQ.maxKick, impactSpeed * SQ.perSpeed));
+
+function stepSquash(dt: number): boolean {
+  // falling after a throw: stretch out tall with the fall speed, then the impact kicks it into a squash
+  const falling = petState.fling && petState.air > 0 && petState.fallSpeed > 0;
+  const target = falling ? -Math.min(SQ.maxFallStretch, petState.fallSpeed * SQ.fallStretchPerSpeed) : 0;
+  squash.velocity += (-SQ.stiffness * (squash.value - target) - SQ.damping * squash.velocity) * dt;
+  squash.value += squash.velocity * dt;
+  const moving = target !== 0 || Math.abs(squash.value) > 1e-3 || Math.abs(squash.velocity) > 1e-2;
+  if (!moving) squash.value = squash.velocity = 0;
+  return moving;
+}
+
 // ---- lift height: rise while held, fall with gravity on release ---------------------------
 // ---- swing: while carried, the pet sways against the cursor's motion like a pendulum ----
 const SW = B.swing;
 const swing = { angle: 0, velocity: 0, lastX: 0, vx: 0 };
 
-function stepSwing(dt: number) {
-  if (dt <= 0) return;
+function stepSwing(dt: number): boolean {
+  if (dt <= 0) return false;
   const carried = drag !== null || petState.air > 0 || transit !== null;
   // smoothed horizontal speed of the grab point (px/s)
   const vx = (petState.x - swing.lastX) / dt;
   swing.lastX = petState.x;
   swing.vx += (vx - swing.vx) * (1 - Math.exp(-dt * SW.smoothPerSec));
-  if (!carried) {
+  if (!carried && Math.abs(swing.angle) < 1e-3 && Math.abs(swing.velocity) < 1e-2) {
     swing.angle = swing.velocity = swing.vx = 0;
-    return;
+    return false;
   }
-  // moving right leaves the body trailing left (negative tilt), then it springs back and wobbles
-  const target = Math.max(-SW.maxAngle, Math.min(SW.maxAngle, -swing.vx * SW.gain));
+  // moving right leaves the body trailing left (negative tilt), then it springs back and wobbles;
+  // once put down it wobbles back upright
+  const target = carried ? Math.max(-SW.maxAngle, Math.min(SW.maxAngle, -swing.vx * SW.gain)) : 0;
   const accel = -SW.stiffness * (swing.angle - target) - SW.damping * swing.velocity;
   swing.velocity += accel * dt;
   swing.angle += swing.velocity * dt;
+  return true;
 }
 
 function stepAir(dt: number) {
@@ -188,16 +209,87 @@ function stepAir(dt: number) {
     // lifted height; over the portal's drop mark it hangs higher (snapLiftPx) so it drops in from above
     const targetAir = B.liftHeightPx + ((snapTo?.air ?? B.liftHeightPx) - B.liftHeightPx) * snap;
     petState.air += (targetAir - petState.air) * (1 - Math.exp(-dt * B.liftRisePerSec));
-  } else if (petState.air > 0) {
+  } else if (petState.air > 0 || petState.fallSpeed < 0) {
     petState.fallSpeed += B.gravityPxPerSec2 * dt;
     petState.air -= petState.fallSpeed * dt;
-    if (petState.air <= 0) {
+    if (petState.air <= 0 && petState.fling && petState.fallSpeed > TH.minBounceSpeed) {
+      petState.air = 0; // thrown hard enough: a little bounce before it lands
+      kickSquash(petState.fallSpeed);
+      petState.fallSpeed *= -TH.bounce;
+    } else if (petState.air <= 0) {
+      if (petState.fling) kickSquash(petState.fallSpeed);
       petState.air = petState.fallSpeed = 0;
       const land = petState.onLand;
       petState.onLand = null;
       land?.();
     }
   }
+}
+
+// ---- throw: let go while moving and the pet keeps some of the cursor's speed --------------
+const TH = B.throw;
+
+/** Cursor velocity (px/s) over the last few moves; zero if it had stopped before the release. */
+function releaseVelocity(now: number) {
+  const recent = dragTrail.filter((s) => now - s.t <= TH.sampleMs);
+  const last = recent[recent.length - 1];
+  if (recent.length < 2 || now - last.t > TH.stillMs) return { x: 0, y: 0 };
+  const first = recent[0];
+  const dt = Math.max((last.t - first.t) / 1000, 1 / 240);
+  return { x: (last.x - first.x) / dt, y: (last.y - first.y) / dt };
+}
+
+const clampAbs = (v: number, max: number) => Math.max(-max, Math.min(max, v));
+
+/** Carry the thrown pet sideways (light air drag), then skid to a stop once it's on the ground. */
+function stepFling(dt: number): boolean {
+  const f = petState.fling;
+  if (!f) return false;
+  if (drag || transit || leap) {
+    petState.fling = null;
+    return false;
+  }
+  if (petState.air > 0) f.vx *= Math.exp(-dt * TH.airDragPerSec);
+  else {
+    const dv = TH.frictionPxPerSec2 * dt;
+    f.vx = Math.abs(f.vx) <= dv ? 0 : f.vx - Math.sign(f.vx) * dv;
+  }
+  petState.x = petState.targetX = petState.x + f.vx * dt;
+  const off = PET_HALF_W + TH.offscreenPx;
+  if (petState.x < -off || petState.x > window.innerWidth + off) {
+    petState.fling = null;
+    returnFromOffscreen();
+    return true;
+  }
+  if (petState.air <= 0 && f.vx === 0) {
+    petState.fling = null;
+    const inside = clampX(petState.x);
+    settleAt(inside, petState.groundY);
+    if (inside !== petState.x) {
+      // stopped hanging over the edge: walk back in
+      setState("walk");
+      petState.targetX = inside;
+      petState.facing = inside > petState.x ? 1 : -1;
+    }
+  }
+  positionCanvas();
+  return true;
+}
+
+/** Thrown clean off the screen: it drops back in through a portal near where it left. */
+function returnFromOffscreen() {
+  const m = TH.returnMarginPx + PET_HALF_W;
+  const drop = PB.dropHeightPx;
+  const x = Math.min(Math.max(petState.x, m), window.innerWidth - m);
+  const y = Math.min(Math.max(petState.groundY, PET_H + drop + FOOT_PAD + PB.edgeMarginPx), window.innerHeight);
+  petState.onLand = null;
+  petState.x = petState.targetX = x;
+  swing.lastX = x; // teleport, not motion
+  swing.angle = swing.velocity = swing.vx = 0;
+  petState.groundY = y;
+  petState.air = drop;
+  petState.fallSpeed = 0;
+  transit = { phase: "gap", wait: TH.returnGapSec, drop }; // lands and settles at the new spot
 }
 
 // ---- portals: lifting opens one nearby; drop the pet in and it falls out of another ----------
@@ -377,7 +469,7 @@ function launchToken() {
   const from = { ...token.pos };
   const vel = launchVelocity(token.home, from);
   Object.assign(token, { flying: true, t: 0, launch: from, vel });
-  if (drag || transit || petState.air > 0) return; // busy: can't catch
+  if (drag || transit || petState.air > 0 || petState.fling) return; // busy: can't catch
   const c = findCatch(from, vel, { x: petState.x, y: petState.groundY - FOOT_PAD }, theme.pet.size);
   if (!c) return;
   const up = Math.min(TB.jumpUpSec, c.t);
@@ -594,7 +686,7 @@ function drawParticles(c: CanvasRenderingContext2D) {
 // ---- stats panel: fades + slides in on hover, out otherwise ----------------------------
 const hud = { value: 0 };
 function stepHud(dt: number): boolean {
-  const target = hovered && !drag && !menu && !transit && !petState.air ? 1 : 0;
+  const target = hovered && !drag && !menu && !transit && !petState.air && !petState.fling ? 1 : 0;
   const step = dt / B.hudFadeSec;
   hud.value = target > hud.value ? Math.min(1, hud.value + step) : Math.max(0, hud.value - step);
   return hud.value !== target;
@@ -610,13 +702,15 @@ function renderLoop(t: number) {
   // slices, so a throttled or janky frame rate never turns falls and springs into slow motion.
   const elapsed = Math.min((t - lastFrame) / 1000, 0.5);
   lastFrame = t;
-  let springing = false, hudMoving = false, portals = false, tossing = false;
+  let springing = false, hudMoving = false, portals = false, tossing = false, swinging = false, flinging = false, squashing = false;
   for (let left = elapsed; ; ) {
     const step = Math.min(left, 1 / 60);
     left -= step;
     springing = stepSpring(step);
     stepAir(step);
-    stepSwing(step);
+    flinging = stepFling(step);
+    swinging = stepSwing(step);
+    squashing = stepSquash(step);
     if (drag?.moved) followCursor(step);
     hudMoving = stepHud(step);
     portals = stepPortals(step);
@@ -641,7 +735,7 @@ function renderLoop(t: number) {
       : true);
     uiDirty = !!menu || particles.length > 0;
   }
-  if (!springing && !hudMoving && !portals && !tossing && !menu && !particles.length && !drag && !petState.air && t - lastDraw < 1000 / balance.renderFps) return;
+  if (!springing && !hudMoving && !portals && !tossing && !swinging && !flinging && !squashing && !menu && !particles.length && !drag && !petState.air && t - lastDraw < 1000 / balance.renderFps) return;
   renderFrame(t, (t - lastDraw) / 1000);
   lastDraw = t;
 }
@@ -666,7 +760,7 @@ function renderFrame(t: number, dt: number) {
   positionCanvas();
   draw(ctx, {
     state: petState.state, facing: petState.facing, needs: game.needs, currency: game.currency, name: game.name,
-    bubble: bubble?.lines ?? null, hud: hud.value, scale: spring.value, air: petState.air - canvasLift(), swing: swing.angle,
+    bubble: bubble?.lines ?? null, hud: hud.value, scale: spring.value, air: petState.air - canvasLift(), swing: swing.angle, squash: squash.value,
     // raised canvas: the real ground is below it, and the shadow is faint that high anyway
     shadow: transit?.phase !== "enter" && canvasLift() === 0, ...portalView(),
     flash: flashAmount(),
@@ -771,6 +865,8 @@ canvas.addEventListener("mousedown", (e) => {
   if (e.button !== 0 || menu) return;
   petState.onLand = null;
   petState.fallSpeed = 0;
+  petState.fling = null;
+  dragTrail.length = 0;
   drag = { dx: petState.x - e.clientX, dy: petState.groundY - e.clientY, startX: e.clientX, startY: e.clientY, cx: e.clientX, cy: e.clientY, moved: false };
   document.body.style.cursor = "grabbing";
   setState("lift", B.liftSec);
@@ -839,6 +935,9 @@ window.addEventListener("mousemove", (e) => {
   drag.moved = true;
   drag.cx = e.clientX;
   drag.cy = e.clientY;
+  const now = performance.now();
+  dragTrail.push({ t: now, x: e.clientX, y: e.clientY });
+  while (dragTrail.length && now - dragTrail[0].t > TH.sampleMs * 2) dragTrail.shift();
   followCursor(0);
 });
 
@@ -878,9 +977,26 @@ window.addEventListener("mouseup", (e) => {
   }
   if (entry) entry.opening = false;
   if (snoozer) snoozer.opening = false;
-  if (wasDrag) settleAt(petState.x, petState.groundY); // the shadow marks where it will land
+  const v = wasDrag ? releaseVelocity(performance.now()) : { x: 0, y: 0 };
+  if (Math.hypot(v.x, v.y) * TH.carry >= TH.minSpeed) {
+    // thrown: it keeps a bit of the swing, hops up if flung upward, and settles wherever it skids to
+    petState.fling = { vx: clampAbs(v.x * TH.carry, TH.maxSpeed) };
+    petState.fallSpeed = Math.max(-TH.maxUpSpeed, Math.min(TH.maxSpeed, v.y * TH.carry));
+    // a thrown pet lands a bit below where it was let go (harder throw = lower), as if there were a floor
+    // in front of it; lifting it by the same amount keeps it in place, so only the shadow moves down
+    const [lo, hi] = TH.landLowerPx;
+    const power = Math.min(1, Math.hypot(v.x, v.y) * TH.carry / TH.maxSpeed);
+    const ground = clampY(petState.groundY + lo + (hi - lo) * power);
+    petState.air += ground - petState.groundY;
+    petState.groundY = ground;
+    // no longer held: drop the pick-up pop and the held outline right away, fly in the open-mouthed pose
+    setState("leap", Infinity);
+    kickSpring(1, 0);
+  } else if (wasDrag) settleAt(petState.x, petState.groundY); // the shadow marks where it will land
   // Let go: it falls to its shadow, then lands (and reacts, if this was a tap).
+  const thrown = petState.fling !== null;
   petState.onLand = () => {
+    if (thrown) return setState("idle"); // the squash spring is the landing feedback
     setState("land", B.landSec);
     kickSpring(1, -SP.landKick);
     if (wasDrag) return;
@@ -890,7 +1006,7 @@ window.addEventListener("mouseup", (e) => {
       emit("pet");
     } else say([T.clickCooldown]);
   };
-  if (!petState.air) {
+  if (!petState.air && petState.fallSpeed >= 0) {
     const land = petState.onLand; // already on the ground: land right away
     petState.onLand = null;
     land();

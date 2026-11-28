@@ -66,7 +66,24 @@
       "damping": 5,
       "smoothPerSec": 20
     },
-    "hudFadeSec": 0.18
+    "hudFadeSec": 0.18,
+    "throw": {
+      "sampleMs": 80,
+      "stillMs": 60,
+      "carry": 0.55,
+      "landLowerPx": [8, 28],
+      "minSpeed": 120,
+      "maxSpeed": 4000,
+      "maxUpSpeed": 1100,
+      "airDragPerSec": 0.5,
+      "frictionPxPerSec2": 30000,
+      "bounce": 0.3,
+      "minBounceSpeed": 450,
+      "offscreenPx": 0,
+      "returnGapSec": 0.25,
+      "returnMarginPx": 60,
+      "squash": { "stiffness": 180, "damping": 7, "perSpeed": 0.0045, "maxKick": 6, "fallStretchPerSpeed": 0.0001, "maxFallStretch": 0.14 }
+    }
   },
   "offline": {
     "minSecondsForSummary": 60,

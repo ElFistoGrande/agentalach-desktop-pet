@@ -171,6 +171,7 @@
     "title": "אַגענטעלאַך"
   },
   "currency": {
+    "sign": { "glyph": "ג", "bars": 2 },
     "name": "coins",
     "short": "c",
     "color": "#f5c542"

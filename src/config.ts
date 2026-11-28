@@ -64,7 +64,10 @@ export interface Theme {
     };
     parts: Part[];
   };
-  currency: { name: string; short: string; color: string };
+  currency: {
+    name: string; short: string; color: string;
+    sign?: { glyph: string; bars: number }; // made-up currency sign: a glyph with bars struck through it (like ¥ / €)
+  };
   needs: Record<string, { name: string; color: string }>;
   hud: { panel: string; text: string; track: string };
   logos: Record<string, Logo>;
