@@ -92,7 +92,8 @@
     "snapPerSec": 22,
     "gapSec": 0.45,
     "snapLiftPx": 40,
-    "launchDelaySec": 0.6
+    "launchDelaySec": 0.6,
+    "aimWiden": 0.14
   },
   "toss": {
     "attempts": 3,
@@ -118,7 +119,12 @@
     "springStiffness": 380,
     "springDamping": 14,
     "freePullFraction": 0.45,
-    "edgeFullPull": 1.6
+    "edgeFullPull": 1.6,
+    "catchBoost": {
+      "need_a": 0.2,
+      "need_b": 0.05,
+      "need_c": 0.12
+    }
   },
   "menu": {
     "slots": 7,

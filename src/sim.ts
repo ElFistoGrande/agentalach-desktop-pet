@@ -69,6 +69,12 @@ export function refill(s: GameState): boolean {
   return true;
 }
 
+/** The pet caught a tossed token (and ate it): each need goes up by its `toss.catchBoost`. */
+export function feedToken(s: GameState) {
+  const boost = balance.toss.catchBoost as Record<string, number>;
+  for (const id of NEED_IDS) s.needs[id] = Math.min(1, s.needs[id] + (boost[id] ?? 0));
+}
+
 /** Returns false while on cooldown. */
 export function pet(s: GameState, now: number): boolean {
   if (now - s.lastClickAt < balance.click.cooldownSec * 1000) return false;

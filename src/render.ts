@@ -133,14 +133,33 @@ function drawBeam(ctx: CanvasRenderingContext2D, p: PortalShape, P: PortalStyle)
   ctx.restore();
 }
 
-/** Small dot marking where to drop the pet so it falls into the portal. */
-export function drawDropMark(ctx: CanvasRenderingContext2D, x: number, y: number, amount: number, P: PortalStyle = theme.portal, active = false) {
+/**
+ * Where to drop the pet so it falls into the portal: a small ring (ellipse: ry = rx × mark.squash) with a
+ * dashed rim that slowly crawls around it. The one the pet is snapped to grows and gets a faint fill.
+ */
+export function drawDropMark(
+  ctx: CanvasRenderingContext2D, x: number, y: number, amount: number, timeSec: number,
+  P: PortalStyle = theme.portal, active = false,
+) {
+  const M = P.mark;
+  const k = Math.min(1, amount) * (active ? 1.35 : 1);
+  const rx = M.rx * k, ry = rx * M.squash;
+  if (rx < 0.5) return;
   ctx.save();
   ctx.globalAlpha = Math.min(1, amount);
-  ctx.fillStyle = P.dot;
   ctx.beginPath();
-  ctx.arc(x, y, P.dotRadius * Math.min(1, amount) * (active ? 1.6 : 1), 0, Math.PI * 2);
-  ctx.fill();
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  if (active) {
+    ctx.fillStyle = P.dot;
+    ctx.globalAlpha *= 0.18;
+    ctx.fill();
+    ctx.globalAlpha /= 0.18;
+  }
+  ctx.strokeStyle = P.dot;
+  ctx.lineWidth = M.lineWidth;
+  ctx.setLineDash(M.dash);
+  ctx.lineDashOffset = -timeSec * M.dashSpeed; // px per second along the rim
+  ctx.stroke();
   ctx.restore();
 }
 

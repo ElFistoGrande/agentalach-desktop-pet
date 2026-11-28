@@ -31,7 +31,9 @@ export interface Animation { fps: number; body: string; frames: Frame[]; loop?: 
 
 export interface PortalStyle {
   outline?: string; // carried pet's border while it's over this portal's drop zone
-  holeCenter: string; holeEdge: string; glow: string; dot: string; dotRadius: number;
+  holeCenter: string; holeEdge: string; glow: string;
+  dot: string; // drop mark color
+  mark: { rx: number; squash: number; lineWidth: number; dash: number[]; dashSpeed: number }; // drop mark: ry = rx × squash
   rings: { color: string; count: number; speed: number; fps: number; alpha: number };
   beam: { color: string; alpha: number; height: number; spread: number }; // height/spread in portal widths
 }

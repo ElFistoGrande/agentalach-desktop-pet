@@ -541,7 +541,13 @@
     "holeEdge": "#2448c4",
     "glow": "#9db8ff",
     "dot": "#ffffff",
-    "dotRadius": 3.5,
+    "mark": {
+      "rx": 10,
+      "squash": 1,
+      "lineWidth": 1.8,
+      "dash": [4, 3],
+      "dashSpeed": 3
+    },
     "rings": {
       "color": "#a9c1ff",
       "count": 4,
@@ -608,7 +614,13 @@
     "holeEdge": "#b3262b",
     "glow": "#ff8a8a",
     "dot": "#ffffff",
-    "dotRadius": 3.5,
+    "mark": {
+      "rx": 10,
+      "squash": 1,
+      "lineWidth": 1.8,
+      "dash": [4, 3],
+      "dashSpeed": 3
+    },
     "rings": {
       "color": "#ffb0b0",
       "count": 4,

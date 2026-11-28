@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { cursorPosition, getCurrentWindow } from "@tauri-apps/api/window";
 import { balance, fmt, NEED_IDS, pick, StateId, theme } from "./config";
-import { advance, chooseState, GameState, multiplier, pet, refill } from "./sim";
+import { advance, chooseState, feedToken, GameState, multiplier, pet, refill } from "./sim";
 import { loadGame, saveGame } from "./save";
 import { checkNow, startUpdates } from "./updater";
 import { getVersion } from "@tauri-apps/api/app";
@@ -246,7 +246,8 @@ const easeOutBack = (t: number) => 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow
 function portalShape(p: Portal): PortalShape {
   // pops open with a little overshoot; closes by shrinking straight down
   const k = p.opening ? Math.max(0, easeOutBack(p.t)) : p.t * p.t;
-  const rx = theme.pet.size * PB.sizeScale * k;
+  // aimed at (pet over its drop zone): the hole widens a little, eased with the glow
+  const rx = theme.pet.size * PB.sizeScale * k * (1 + PB.aimWiden * p.glow);
   return { x: p.x, y: p.y, rx, ry: rx * PB.squash, glow: p.glow };
 }
 
@@ -315,7 +316,7 @@ function drawFx(active: boolean) {
     const m = markOf(tg);
     const style = tg.portal === snoozer ? theme.snoozePortal : theme.portal;
     const active = snapTo === tg || (snap > 0.5 && snapTo?.portal === tg.portal && snapTo.notch === tg.notch);
-    drawDropMark(fxCtx, m.x, m.y, tg.portal.t, style, active);
+    drawDropMark(fxCtx, m.x, m.y, tg.portal.t, now, style, active);
     if (tg.minutes > 0) drawNotchLabel(m.x, m.y, (T.snoozeNotches as string[])[tg.notch] ?? `${tg.minutes}m`, tg.portal.t, notchFocus[tg.notch] ?? 0);
   }
   if (token && !token.flying) {
@@ -326,11 +327,11 @@ function drawFx(active: boolean) {
   fxDirty = active;
 }
 
-/** Notch label to the right of its dot; when the pet snaps there it slides further out and grows. */
+/** Notch label to the right of its drop mark; when the pet snaps there it slides further out and grows. */
 function drawNotchLabel(x: number, y: number, text: string, amount: number, focus: number) {
   fxCtx.save();
   fxCtx.globalAlpha = Math.min(1, amount) * (0.8 + 0.2 * focus);
-  fxCtx.translate(x + 14 + focus * (theme.pet.size * 0.6), y); // clear of the hanging pet's hat brim
+  fxCtx.translate(x + 18 + focus * (theme.pet.size * 0.6), y); // clear of the hanging pet's hat brim
   fxCtx.scale(1 + 0.3 * focus, 1 + 0.3 * focus);
   fxCtx.font = "bold 11px -apple-system, sans-serif";
   fxCtx.textAlign = "left";
@@ -426,6 +427,10 @@ function stepToss(dt: number): boolean {
       flash = TB.flashSec;
       setState("catch", TB.catchHoldSec);
       say([pick(T.tossCatch as string[])]);
+      feedToken(game); // a caught token is a snack: hunger (and the rest a bit) goes up
+      emit("pet");
+      saveGame(game, Date.now());
+      updateTray();
     }
     if (u >= 2) {
       petState.air = 0;
