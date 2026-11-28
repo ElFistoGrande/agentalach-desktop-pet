@@ -16,6 +16,7 @@ export interface View {
   facing: 1 | -1;
   needs: Record<string, number>;
   currency: number;
+  name: string; // shown at the top of the stats panel
   bubble: string[] | null; // lines of text above the pet
   hud: number; // stats panel visibility 0..1 (eased in/out: fade + slide up)
   scale: number; // extra pet scale (spring "pop" on pick-up / drop)
@@ -26,6 +27,16 @@ export interface View {
   outlineColor: string | null; // overrides the animation's outline color (e.g. red over the snooze portal)
   /** While passing through a portal: hide the pet on one side of the portal's plane (outside its hole). */
   mask: (PortalShape & { keep: "above" | "below" }) | null;
+  /** What the pet is wearing (shop skin + accessories); none = the theme's plain look. */
+  outfit?: Outfit;
+}
+
+/** Shop look applied on top of the theme pet. Colors are the idle shade; other animations keep their relative shading. */
+export interface Outfit {
+  body?: string; face?: string; cheeks?: string;
+  hide: string[]; // theme part groups not drawn
+  parts: Part[]; // drawn after the theme parts
+  faceParts: Part[]; // drawn with the face (follow the eyes' look shift), e.g. glasses
 }
 
 /** A portal as drawn: center, radii and highlight (0..1). Coordinates are in the target canvas. */
@@ -257,8 +268,29 @@ function drawOutlined(
   ctx.drawImage(petLayer, 0, 0, CANVAS_W, CANVAS_H);
 }
 
+/** The pet standing in its idle animation, feet at (cx, ground): shop previews. */
+export function drawPetPreview(ctx: CanvasRenderingContext2D, outfit: Outfit, cx: number, ground: number, s: number, timeSec: number) {
+  const anim = theme.animations[theme.states.idle.animation];
+  const f = anim.frames[Math.floor(timeSec * anim.fps) % anim.frames.length];
+  const w = s * (f.sx ?? 1), h = s * theme.pet.body.height * (f.sy ?? 1);
+  ctx.save();
+  ctx.fillStyle = theme.pet.shadow;
+  ctx.beginPath();
+  ctx.ellipse(cx, ground, s * 0.45, s * 0.05, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  drawBody(ctx, anim.body, f, { facing: 1, swing: 0, outfit }, cx, ground - h + (f.dy ?? 0), w, h, s, false);
+}
+
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+/** Skin color for an animation: the skin, shaded like that animation's body is shaded relative to idle's. */
+function shadeSkin(skin: string, animBody: string): string {
+  const base = rgb(theme.animations[theme.states.idle.animation].body), cur = rgb(animBody), sk = rgb(skin);
+  return `rgb(${sk.map((c, i) => Math.round(Math.min(255, (c * cur[i]) / Math.max(1, base[i])))).join(",")})`;
+}
+
 function drawBody(
-  ctx: CanvasRenderingContext2D, color: string, f: Frame, v: View,
+  ctx: CanvasRenderingContext2D, color: string, f: Frame, v: Pick<View, "facing" | "swing" | "outfit">,
   cx: number, top: number, w: number, h: number, s: number, hang: boolean,
 ) {
   // body, face and parts share one transform: origin = bottom-center of the body
@@ -269,8 +301,9 @@ function drawBody(
   ctx.translate(pivotX, pivotY);
   ctx.rotate((f.tilt ?? 0) + (hang ? v.swing : 0));
   ctx.translate(cx - pivotX, top + h - pivotY);
+  const o = v.outfit;
   bodyPath(ctx, theme.pet.body.shape, w, h);
-  ctx.fillStyle = color;
+  ctx.fillStyle = o?.body && /^#[0-9a-f]{6}$/i.test(color) ? shadeSkin(o.body, color) : (o?.body ?? color);
   ctx.fill();
   if (theme.pet.body.stroke) {
     ctx.strokeStyle = theme.pet.body.stroke;
@@ -279,8 +312,9 @@ function drawBody(
   }
   // part/face coords are in units of pet size: x from center, y down from the body's top
   const at = (x: number, y: number): [number, number] => [x * w, -h + y * s];
-  drawFace(ctx, f, at, s, v.facing * theme.pet.face.lookShift * s);
-  for (const part of theme.pet.parts) drawPart(ctx, part, at, s);
+  drawFace(ctx, f, at, s, v.facing * theme.pet.face.lookShift * s, o);
+  for (const part of theme.pet.parts) if (!part.group || !o?.hide.includes(part.group)) drawPart(ctx, part, at, s);
+  for (const part of o?.parts ?? []) drawPart(ctx, part, at, s);
   ctx.restore();
 }
 
@@ -300,8 +334,8 @@ function bodyPath(ctx: CanvasRenderingContext2D, shape: string, w: number, h: nu
 
 type At = (x: number, y: number) => [number, number];
 
-function drawFace(ctx: CanvasRenderingContext2D, f: Frame, at: At, s: number, shift: number) {
-  const face = theme.pet.face;
+function drawFace(ctx: CanvasRenderingContext2D, f: Frame, at: At, s: number, shift: number, o?: Outfit) {
+  const face = { ...theme.pet.face, color: o?.face ?? theme.pet.face.color };
   ctx.save();
   ctx.translate(shift, 0);
   ctx.strokeStyle = ctx.fillStyle = face.color;
@@ -312,7 +346,7 @@ function drawFace(ctx: CanvasRenderingContext2D, f: Frame, at: At, s: number, sh
     const [x, y] = at(side * c.x, c.y);
     ctx.beginPath();
     ctx.ellipse(x, y, c.rx * s, c.ry * s, 0, 0, Math.PI * 2);
-    ctx.fillStyle = c.color;
+    ctx.fillStyle = o?.cheeks ?? c.color;
     ctx.fill();
   }
   ctx.fillStyle = face.color;
@@ -336,6 +370,7 @@ function drawFace(ctx: CanvasRenderingContext2D, f: Frame, at: At, s: number, sh
   else ctx.moveTo(mx - r * 0.6, my), ctx.lineTo(mx + r * 0.6, my); // flat
   if (mouth === "open") ctx.fill();
   else ctx.stroke();
+  for (const part of o?.faceParts ?? []) drawPart(ctx, part, at, s);
   ctx.restore();
 }
 
@@ -346,14 +381,15 @@ function drawPart(ctx: CanvasRenderingContext2D, p: Part, at: At, s: number) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(p.rot ?? 0);
+    ctx.globalAlpha *= p.alpha ?? 1;
     if (p.type === "logo") {
-      ctx.globalAlpha *= p.alpha ?? 1;
       drawLogo(ctx, p.logo!, p.w! * s, p.color);
       ctx.restore();
       continue;
     }
     ctx.beginPath();
-    if (p.type === "ellipse") ctx.ellipse(0, 0, p.rx! * s, p.ry! * s, 0, 0, Math.PI * 2);
+    if (p.type === "ellipse") ctx.ellipse(0, 0, p.rx! * s, p.ry! * s, 0, p.a0 ?? 0, p.a1 ?? Math.PI * 2);
+    else if (p.type === "poly") p.points!.forEach(([px, py], i) => (i ? ctx.lineTo(px * s, py * s) : ctx.moveTo(px * s, py * s)));
     else if (p.type === "rect") ctx.roundRect((-p.w! * s) / 2, (-p.h! * s) / 2, p.w! * s, p.h! * s, (p.r ?? 0) * s);
     else ctx.arc(0, 0, p.rx! * s, 0, Math.PI * 2); // ring
     if (p.type === "ring") {
@@ -371,7 +407,8 @@ function drawPart(ctx: CanvasRenderingContext2D, p: Part, at: At, s: number) {
 /** Stats panel, stacked top to bottom: pet name, need bars, currency. Returns the y above it. */
 function drawHud(ctx: CanvasRenderingContext2D, v: View, cx: number, bottom: number): number {
   const barW = 70, barH = 4, barGap = 4, pad = 7, nameH = 12, coinH = 12, sectionGap = 6;
-  const boxW = barW + pad * 2;
+  ctx.font = "bold 11px -apple-system, sans-serif";
+  const boxW = Math.max(barW, Math.ceil(ctx.measureText(v.name).width)) + pad * 2; // long names widen the panel
   const barsH = NEED_IDS.length * barH + (NEED_IDS.length - 1) * barGap;
   const boxH = pad + nameH + sectionGap + barsH + sectionGap + coinH + pad;
   const x = cx - boxW / 2;
@@ -382,13 +419,18 @@ function drawHud(ctx: CanvasRenderingContext2D, v: View, cx: number, bottom: num
 
   ctx.font = "bold 11px -apple-system, sans-serif";
   ctx.fillStyle = theme.hud.text;
-  ctx.fillText(theme.pet.name, x + pad, y + pad);
+  const rtl = /[\u0590-\u05FF]/.test(v.name); // Hebrew/Yiddish names read from the right edge
+  ctx.direction = rtl ? "rtl" : "ltr";
+  ctx.textAlign = rtl ? "right" : "left";
+  ctx.fillText(v.name, rtl ? x + boxW - pad : x + pad, y + pad);
+  ctx.direction = "ltr";
+  ctx.textAlign = "left";
 
   const barsTop = y + pad + nameH + sectionGap;
   NEED_IDS.forEach((id, i) => {
     const by = barsTop + i * (barH + barGap);
-    roundRect(ctx, x + pad, by, barW, barH, 2, theme.hud.track);
-    roundRect(ctx, x + pad, by, barW * v.needs[id], barH, 2, theme.needs[id].color);
+    roundRect(ctx, x + pad, by, boxW - pad * 2, barH, 2, theme.hud.track);
+    roundRect(ctx, x + pad, by, (boxW - pad * 2) * v.needs[id], barH, 2, theme.needs[id].color);
   });
 
   ctx.font = "bold 11px -apple-system, sans-serif";

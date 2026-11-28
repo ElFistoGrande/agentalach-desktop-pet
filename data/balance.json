@@ -73,8 +73,9 @@
     "summaryShowSec": 10
   },
   "save": {
-    "version": 4,
-    "autosaveSec": 15
+    "version": 6,
+    "autosaveSec": 15,
+    "legacyMaxCoins": 500
   },
   "portal": {
     "minDistPx": 170,
@@ -125,7 +126,8 @@
       "toss",
       "board",
       "refill",
-      "feed"
+      "feed",
+      "shop"
     ],
     "radiusPx": 82,
     "slotRadiusPx": 22,
@@ -167,5 +169,33 @@
     "feedWidthPx": 300,
     "feedAspect": 2.1667,
     "feedPage": 25
+  },
+  "shop": {
+    "widthPx": 340,
+    "maxHeightPx": 470,
+    "prices": {
+      "skin_classic": 0,
+      "skin_mint": 1500,
+      "skin_peach": 1500,
+      "skin_sky": 2500,
+      "skin_lilac": 2500,
+      "skin_midnight": 8000,
+      "skin_gold": 15000,
+      "head_classic": 0,
+      "head_kippah": 1200,
+      "head_party": 4000,
+      "head_shtreimel": 20000,
+      "head_crown": 50000,
+      "face_glasses": 2000,
+      "face_shades": 5000,
+      "face_monocle": 9000,
+      "neck_bowtie": 1800,
+      "neck_scarf": 3500
+    }
+  },
+  "panelDrag": {
+    "liftScale": 1.035,
+    "liftKick": 0.9,
+    "landKick": 0.9
   }
 }

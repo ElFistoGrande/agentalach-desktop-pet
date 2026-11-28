@@ -13,11 +13,14 @@ export interface Frame {
 }
 /** Decoration primitive. x/y/sizes are in units of pet size; x from center, y down from body top. */
 export interface Part {
-  type: "ellipse" | "rect" | "ring" | "logo";
+  type: "ellipse" | "rect" | "ring" | "logo" | "poly";
   x: number; y: number; color: string;
   rx?: number; ry?: number; w?: number; h?: number; r?: number; width?: number; rot?: number;
+  a0?: number; a1?: number; // ellipse: only the arc from a0 to a1 (radians), closed straight across
+  points?: [number, number][]; // poly: corners in pet-size units, relative to (x, y)
   repeat?: number; step?: number; // draw `repeat` copies, each `step` further down
-  logo?: string; alpha?: number; // logo parts: id from theme.logos (w = width), drawn at this opacity
+  logo?: string; alpha?: number; // logo parts: id from theme.logos (w = width); any part: drawn at this opacity
+  group?: string; // shop head items hide parts by group (e.g. the default "hat")
 }
 /** Vector logo: one SVG path (`d` string) in a width×height box. */
 export interface Logo { path: string; width: number; height: number }
@@ -27,10 +30,22 @@ export interface Animation { fps: number; body: string; frames: Frame[]; loop?: 
 // outline = solid border around the whole pet silhouette
 
 export interface PortalStyle {
+  outline?: string; // carried pet's border while it's over this portal's drop zone
   holeCenter: string; holeEdge: string; glow: string; dot: string; dotRadius: number;
   rings: { color: string; count: number; speed: number; fps: number; alpha: number };
   beam: { color: string; alpha: number; height: number; spread: number }; // height/spread in portal widths
 }
+
+/** A shop slot (tab): skins and head items always have one equipped; optional slots can be empty. */
+export interface ShopSlot { id: string; name: string; faceLayer?: boolean; optional?: boolean }
+/** A shop item: a skin (body/face/cheeks colors) and/or parts drawn on the pet. Price: balance.shop.prices. */
+export interface ShopItem {
+  id: string; slot: string; name: string;
+  body?: string; face?: string; cheeks?: string;
+  hides?: string[]; // theme part groups to hide while worn
+  parts?: Part[];
+}
+export interface ShopTheme { colors: Record<string, string>; slots: ShopSlot[]; items: ShopItem[] }
 
 export interface Theme {
   name: string;
@@ -59,6 +74,8 @@ export interface Theme {
   snoozePortal: PortalStyle & { label: string; outline: string }; // label = notch text, outline = pet border when snapped
   intro: { title: string }; // first-launch entry screen
   board: { paper: string; paperEdge: string; ink: string; muted: string; accent: string; fontMasthead: string; fontBody: string }; // newspaper panel
+  shop: ShopTheme;
+  names: { first: string[]; last: string[] }; // each new pet gets a random "first last"
   states: Record<StateId, { animation: string }>;
   animations: Record<string, Animation>;
   text: Record<string, any>;
@@ -90,4 +107,10 @@ export function fmt(template: string, vars: Record<string, string | number>): st
 
 export function pick<T>(list: T[]): T {
   return list[Math.floor(Math.random() * list.length)];
+}
+
+/** A random name for a new pet, from theme.names (falls back to the theme's pet name). */
+export function randomName(): string {
+  const N = theme.names;
+  return N?.first?.length && N?.last?.length ? `${pick(N.first)} ${pick(N.last)}` : theme.pet.name;
 }

@@ -1,6 +1,8 @@
 //! Native shell: overlay window, tray menu, save file I/O.
 //! Knows nothing about the game or theme — the frontend pushes all labels.
 
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
 use std::{fs, path::PathBuf, sync::Mutex, thread, time::Duration};
 use tauri::{
     image::Image,
@@ -29,17 +31,90 @@ fn save_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir.join(name))
 }
 
+// ---- signed saves: the file is {"save": "<game json>", "sig": "<hex HMAC-SHA256 of it>"} -------
+// Stops casual editing of the save (e.g. bumping coins). The key is baked in at build time (build.rs).
+type HmacSha256 = Hmac<Sha256>;
+const SAVE_KEY_A: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/save_key_a.bin"));
+const SAVE_KEY_B: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/save_key_b.bin"));
+
+fn save_mac() -> HmacSha256 {
+    let key: Vec<u8> = SAVE_KEY_A.iter().zip(SAVE_KEY_B).map(|(a, b)| a ^ b).collect();
+    HmacSha256::new_from_slice(&key).expect("any key length works")
+}
+
+/// What `load_save` found. status: "none" (no save), "ok" (signature checks out), "unsigned" (plain
+/// JSON from before signing existed), "tampered" (bad or missing signature). `json` is the game state
+/// whenever it could be read, even if tampered, so the game can keep harmless parts (pet position…).
+fn loaded(status: &str, json: Option<String>) -> serde_json::Value {
+    serde_json::json!({ "status": status, "json": json })
+}
+
+/// Sign game JSON into the save-file text.
+fn sign_save(json: &str) -> String {
+    let mut mac = save_mac();
+    mac.update(json.as_bytes());
+    serde_json::json!({ "save": json, "sig": hex::encode(mac.finalize().into_bytes()) }).to_string()
+}
+
+/// Check save-file text: {status, json} as described on `loaded`.
+fn check_save(text: &str) -> serde_json::Value {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
+        return loaded("tampered", None);
+    };
+    match (value.get("save").and_then(|v| v.as_str()), value.get("sig").and_then(|v| v.as_str())) {
+        (Some(save), Some(sig)) => {
+            let mut mac = save_mac();
+            mac.update(save.as_bytes());
+            let ok = hex::decode(sig).map(|s| mac.verify_slice(&s).is_ok()).unwrap_or(false); // constant-time compare
+            loaded(if ok { "ok" } else { "tampered" }, Some(save.to_string()))
+        }
+        _ if value.get("saveVersion").is_some() => loaded("unsigned", Some(text.to_string())),
+        _ => loaded("tampered", None),
+    }
+}
+
 #[tauri::command]
-fn load_save(app: AppHandle) -> Result<Option<String>, String> {
-    Ok(fs::read_to_string(save_path(&app)?).ok())
+fn load_save(app: AppHandle) -> Result<serde_json::Value, String> {
+    match fs::read_to_string(save_path(&app)?) {
+        Ok(text) => Ok(check_save(&text)),
+        Err(_) => Ok(loaded("none", None)),
+    }
 }
 
 #[tauri::command]
 fn write_save(app: AppHandle, json: String) -> Result<(), String> {
     let path = save_path(&app)?;
     let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    fs::write(&tmp, sign_save(&json)).map_err(|e| e.to_string())?;
     fs::rename(tmp, path).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod save_tests {
+    use super::*;
+
+    #[test]
+    fn signed_save_round_trips() {
+        let json = r#"{"saveVersion":5,"currency":12}"#;
+        let r = check_save(&sign_save(json));
+        assert_eq!(r["status"], "ok");
+        assert_eq!(r["json"], json);
+    }
+
+    #[test]
+    fn edited_save_is_caught() {
+        let file = sign_save(r#"{"saveVersion":5,"currency":12}"#).replace("12", "999999");
+        let r = check_save(&file);
+        assert_eq!(r["status"], "tampered");
+        assert!(r["json"].as_str().unwrap().contains("999999")); // still readable, to keep harmless parts
+    }
+
+    #[test]
+    fn plain_and_garbage_files() {
+        assert_eq!(check_save(r#"{"saveVersion":4,"currency":3}"#)["status"], "unsigned");
+        assert_eq!(check_save("not json")["status"], "tampered");
+        assert_eq!(check_save(r#"{"save":"{}","sig":"zz"}"#)["status"], "tampered");
+    }
 }
 
 #[tauri::command]
@@ -159,9 +234,10 @@ fn dev_menu(app: &tauri::App) -> tauri::Result<Submenu<Wry>> {
     let snooze = item("snooze", "Snooze for 10 seconds")?;
     let away = item("away", "Show \"while you were away\"")?;
     let say = item("say", "Say next line")?;
+    let coins = item("coins", "+100 coins")?;
     let sep = PredefinedMenuItem::separator(app)?;
     let reload = item("reload", "Reload")?;
-    Submenu::with_items(app, "Dev", true, &[&intro, &drop_in, &snooze, &away, &say, &sep, &reload])
+    Submenu::with_items(app, "Dev", true, &[&intro, &drop_in, &snooze, &away, &say, &coins, &sep, &reload])
 }
 
 /// Dev-only (PET_DEV_POPUP_MENU=1): pops the tray menu under the tray icon after a few

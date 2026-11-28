@@ -84,12 +84,39 @@ like a slingshot (a dashed arc previews the throw) and let go. If the arc passes
 or a bit above it, the pet times a leap to catch it mid-air, then flashes orange and smiles. Three
 tries per token. Look: `token` / `toss` in the theme; physics and tolerances: `toss` in `balance.json`.
 
+## Signed saves
+
+The save file is `{"save": "<game JSON>", "sig": "<HMAC-SHA256>"}`, signed and checked by the Rust side
+(`sign_save` / `check_save` in `lib.rs`). A save with a bad or missing signature counts as edited by hand:
+the pet keeps its position and board state, starts its progression over and says `text.saveTampered`.
+Unsigned saves from before signing (save versions 1–4) are accepted once, with coins capped at
+`save.legacyMaxCoins`. The key comes from `PET_SAVE_KEY` at build time (64 hex chars; the CI secret
+of the same name — local copy in `~/.tauri/pet-save-key`); without it builds use a public dev key.
+Changing the key invalidates every existing save. It's stored in the binary as two XOR halves, which
+only keeps it out of `strings`: anyone with a disassembler or debugger can still recover it, edit the
+coins and re-sign. This stops casual edits, not determined cheaters.
+
 ## Pie menu
 
 Hold right-click on the pet: 7 slots fan out around it. Move onto a slot and release to pick it;
 releasing on an empty (dashed) slot does nothing. Or just right-click (two-finger tap / ctrl-click on a
 trackpad) without moving: the menu stays open, click a slot to pick it, anywhere else or Esc to close. Slot actions are generic IDs in
-`balance.json` (`menu.items`: `"toss"` in slot 1, `"board"` in slot 2, `"refill"` (feed & pamper, same as the tray item) in slot 3, `"feed"` (read the whole הפשקביל) in slot 4); colors are `menu` in the theme.
+`balance.json` (`menu.items`: `"toss"` in slot 1, `"board"` in slot 2, `"refill"` (feed & pamper, same as the tray item) in slot 3, `"feed"` (read the whole הפשקביל) in slot 4, `"shop"` in slot 5); colors are `menu` in the theme.
+
+## Shop (המכולת)
+
+The shopping-bag slot opens a little storefront above the pet: tabs per slot (colors, hats,
+glasses, neck) and a grid of cards, each showing the pet wearing that item over what it already wears.
+Hovering a card tries it on the real pet too. Click a priced card to buy it with coins (it's worn right
+away); click an owned card to wear it; click a worn glasses/neck item to take it off. Skins and hats
+always have one worn (the free "קלאסי" / "המגבעת" are the defaults). It opens above the pet and stays put (drag it anywhere by its header or edges); the × in its corner (or Esc) closes it.
+Bought and worn items live in the save (`shop`).
+The catalog is `shop.items` in the theme: each item has a `slot` (from `shop.slots`) and a `name`, plus
+skin colors (`body`, `face`, `cheeks`; other animations keep their shading relative to idle) and/or
+`parts` drawn on the pet (same primitives as `pet.parts`, plus `poly` and half-`ellipse` arcs via `a0`/`a1`).
+`hides` removes theme parts by `group` (the default hat parts are `"group": "hat"`); parts in a
+`faceLayer` slot move with the eyes. Prices (0 = free, owned from the start) and panel size: `shop` in
+`balance.json`; words: `text.shop`. Debug builds have a "+100 coins" item in the tray's Dev menu.
 
 ## Message board (הפשקביל)
 
@@ -103,7 +130,7 @@ new post in as a miniature front page of *הפשקביל* floating above the pet
 a brand-new pet shows just the current headline. Posts under `board.breakingMin` old get a "מבזק" stamp.
 The stacked-papers slot opens the whole paper: a phone-shaped (`board.feedWidthPx` ×
 `board.feedAspect`) scrolling edition with every post on the board, newest first, loading older
-issues `board.feedPage` at a time as you scroll (Esc or "סגירה" closes it).
+issues `board.feedPage` at a time as you scroll. The composer and the full edition open above the pet and stay put (they don't follow it; drag them anywhere by the masthead or edges; dragged panels get the pet's white border and pop up on the pet's spring, sized by `panelDrag` in `balance.json`); the × badge on the corner (or Esc) closes them.
 Look: `board` in the theme; words: `text.board`; numbers and the server URL: `board` in `balance.json`.
 
 The board lives in `server/`, a Cloudflare Worker + D1 (SQLite):
@@ -137,7 +164,8 @@ labels: `snoozePortal` and `text.snoozeNotches` in the theme.
 
 1. Copy `themes/default` to `themes/<your-theme>`.
 2. Edit `theme.json`:
-   - `pet`: name, size (px), accent `outline` color, `shadow`, and `headroom` (space above the body for hats).
+   - `names`: `first` and `last` lists; every new pet is named a random "first last" (saved as `name`; older saves get one on upgrade). The stats panel widens to fit it.
+   - `pet`: fallback name, size (px), accent `outline` color, `shadow`, and `headroom` (space above the body for hats).
      `grabAnchor` is the point the cursor holds when you carry the pet (same units as `parts`).
      `hoverOutline: { color, width }` draws a border around the pet while you hover it.
      - `body`: `shape` (`dome` | `ellipse`), `height` (relative to width), optional `stroke` color.
@@ -153,7 +181,7 @@ labels: `snoozePortal` and `text.snoozeNotches` in the theme.
      (play once and hold the last frame, for one-shot reactions).
      Set `hang: true` for carried animations: the body then hangs from `grabAnchor`
      (stretch pulls the feet down and `tilt` swings around the anchor).
-     Add `outline: { color, width }` to draw a border around the whole pet (used while lifted). Each frame can set
+     Add `outline: { color, width }` to draw a border around the whole pet (used while lifted; white by default, `portal.outline` / `snoozePortal.outline` while it's over that portal's drop zone). Each frame can set
      `sx`/`sy` (squash and stretch), `dy` (hop), `tilt` (radians),
      `eyes` (`open` | `closed` | `happy` | `sad`), `mouth` (`smile` | `frown` | `open` | `flat`) and an optional `glyph` (text or emoji next to the pet).
    - `text`: flavor lines and templates. `{placeholders}` are filled in by the code.

@@ -2,6 +2,7 @@
 // pie menu. New posts spin in as a miniature newspaper front page floating above the pet.
 // Server: /server (Cloudflare Worker + D1). Look + words: theme.board / theme.text.board; numbers: balance.board.
 import { balance, fmt, theme } from "./config";
+import { draggable, injectDragStyles } from "./drag";
 
 const BB = balance.board;
 const TB = theme.text.board as Record<string, string>;
@@ -27,6 +28,24 @@ let composer: HTMLElement | null = null;
 let feed: HTMLElement | null = null;
 let nextShowAt = 0;
 let anchor = { x: 0, y: 0, visible: false };
+/** The composer and the full edition open above the pet, then stay where they opened (they don't follow it). */
+const pins = new WeakMap<HTMLElement, { x: number; y: number }>();
+const anchorNow = () => anchor;
+function pin(e: HTMLElement) {
+  pins.set(e, { x: anchor.x, y: anchor.y });
+  e.classList.add("pinned");
+  // dragged somewhere else: that's its new spot (bottom-center, so a growing composer grows upward from there)
+  draggable(e, () => pins.set(e, { x: e.offsetLeft + e.offsetWidth / 2, y: e.offsetTop + e.offsetHeight }));
+}
+
+/** Tiny × in the top-left corner. */
+export function closeButton(onClick: () => void) {
+  const b = el("button", "x");
+  b.setAttribute("aria-label", "close");
+  b.title = "esc";
+  b.addEventListener("click", onClick);
+  return b;
+}
 
 // ---- styles -------------------------------------------------------------------------------
 function injectStyles() {
@@ -111,6 +130,19 @@ function injectStyles() {
   .paper button.cancel { color:var(--muted); box-shadow:inset 0 0 0 1px rgba(28,26,22,.25); }
   .paper button.cancel:hover { color:var(--ink); box-shadow:inset 0 0 0 1px rgba(28,26,22,.5); }
   .paper button.cancel kbd { background:rgba(28,26,22,.08); }
+  .paper button.x { /* round badge on the top-left corner */
+    all:unset; cursor:pointer; box-sizing:border-box; position:absolute; top:-7px; left:-7px; z-index:2;
+    width:18px; height:18px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font:600 13px/1 -apple-system, sans-serif; color:var(--ink); background:var(--paper);
+    box-shadow:0 1px 3px rgba(0,0,0,.35); transition:background .12s;
+  }
+  .paper button.x:hover { background:#fff; }
+  /* the × is two bars (a text glyph sits low in its line box) */
+  .paper button.x::before, .paper button.x::after {
+    content:""; position:absolute; left:50%; top:50%; width:8px; height:1.6px; border-radius:1px; background:currentColor;
+  }
+  .paper button.x::before { transform:translate(-50%, -50%) rotate(45deg); }
+  .paper button.x::after { transform:translate(-50%, -50%) rotate(-45deg); }
   .paper .actions.end { justify-content:flex-end; margin-top:7px; }
   .paper button.dismiss { padding-inline:10px; color:var(--muted); box-shadow:inset 0 0 0 1px rgba(28,26,22,.25);
     /* fills from the end as the auto-dismiss timer runs down (--left: 1 → 0) */
@@ -215,6 +247,7 @@ function buildPost(p: Post): HTMLElement {
 
 // ---- placement: bottom-center of the paper sits just above the pet's head ---------------------
 function place(paper: HTMLElement) {
+  const anchor = pins.get(paper) ?? anchorNow();
   const w = paper.offsetWidth, h = paper.offsetHeight, m = 8;
   const x = Math.min(Math.max(anchor.x - w / 2, m), window.innerWidth - w - m);
   const y = Math.max(m, anchor.y - h);
@@ -282,10 +315,10 @@ export function compose() {
     return b;
   };
   const send = button("send", TB.send, "⏎");
-  const cancel = button("cancel", TB.cancel, "esc");
   const actions = el("div", "actions");
-  actions.append(send, cancel, count);
-  paper.append(text, name, actions, status);
+  actions.append(send, count);
+  paper.append(closeButton(closeComposer), text, name, actions, status);
+  pin(paper);
   document.body.appendChild(paper);
   composer = paper;
 
@@ -335,7 +368,6 @@ export function compose() {
     }
   };
   send.addEventListener("click", submit);
-  cancel.addEventListener("click", closeComposer);
   paper.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeComposer();
     else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
@@ -352,7 +384,7 @@ export function compose() {
   host.focusWindow().finally(() => text.focus());
 }
 
-function closeComposer() {
+export function closeComposer() {
   const paper = composer;
   if (!paper) return;
   composer = null;
@@ -391,13 +423,11 @@ export function openFeed() {
   const note = el("div", "note", TB.loading);
   list.append(note);
   const write = el("button", "send", TB.write);
-  const close = el("button", "cancel", TB.dismiss);
-  close.append(el("kbd", "", "esc"));
   write.addEventListener("click", () => compose());
-  close.addEventListener("click", closeFeed);
   const actions = el("div", "actions");
-  actions.append(write, close);
-  paper.append(list, actions);
+  actions.append(write);
+  paper.append(closeButton(closeFeed), list, actions);
+  pin(paper);
   paper.addEventListener("mousedown", (e) => e.stopPropagation());
   paper.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeFeed();
@@ -483,6 +513,7 @@ async function poll() {
 export function startBoard(h: BoardHost) {
   host = h;
   injectStyles();
+  injectDragStyles();
   setTimeout(poll, 3000);
   setInterval(poll, BB.pollSec * 1000);
 }
@@ -493,11 +524,6 @@ export function startBoard(h: BoardHost) {
  */
 export function stepBoard(dt: number, x: number, headY: number, visible: boolean) {
   anchor = { x, y: headY, visible };
-  if (composer) place(composer);
-  if (feed) {
-    feed.style.visibility = visible ? "visible" : "hidden";
-    place(feed);
-  }
   if (showing) {
     showing.el.style.visibility = visible ? "visible" : "hidden";
     place(showing.el);
@@ -514,7 +540,8 @@ export function overBoard(x: number, y: number) {
   for (const e of [composer, feed, showing?.el]) {
     if (!e || e.style.visibility === "hidden") continue;
     const r = e.getBoundingClientRect();
-    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
+    const m = 8; // the close badge hangs off the corner
+    if (x >= r.left - m && x <= r.right + m && y >= r.top - m && y <= r.bottom + m) return true;
   }
   return false;
 }

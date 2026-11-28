@@ -84,6 +84,7 @@ export function drawMenu(ctx: CanvasRenderingContext2D, m: PieMenu, enabled: (ac
     } else if (action === "board") drawPaperIcon(ctx, pos.x, pos.y, r / MB.slotRadiusPx);
     else if (action === "refill") drawBowlIcon(ctx, pos.x, pos.y, r / MB.slotRadiusPx);
     else if (action === "feed") drawStackIcon(ctx, pos.x, pos.y, r / MB.slotRadiusPx);
+    else if (action === "shop") drawBagIcon(ctx, pos.x, pos.y, r / MB.slotRadiusPx);
     ctx.restore();
   }
   if (sel !== null && slotAction(sel) && m.t >= 1) drawLabel(ctx, m, slotLabel(slotAction(sel)));
@@ -94,6 +95,7 @@ function slotLabel(action: string): string {
   if (action === "toss") return fmt(T.tossAction, { token: T.tokenName });
   if (action === "board") return T.board.menuAction;
   if (action === "feed") return T.board.readAction;
+  if (action === "shop") return T.shop.menuAction;
   if (action === "refill") return fmt(T.refillAction, { cost: balance.refill.cost, currency: theme.currency.name });
   return action;
 }
@@ -152,6 +154,42 @@ function drawStackIcon(ctx: CanvasRenderingContext2D, x: number, y: number, k: n
     ctx.fillStyle = B.muted;
     ctx.fillRect(3 * k, ly + 2.6 * k, (w - 6 * k) * 0.6, 0.8 * k);
   }
+  ctx.restore();
+}
+
+/** Shopping bag in the shop's awning stripes, with a coin on the front. */
+function drawBagIcon(ctx: CanvasRenderingContext2D, x: number, y: number, k: number) {
+  const C = theme.shop.colors;
+  const w = 22 * k, h = 18 * k, top = y - h / 2 + 3 * k;
+  ctx.save();
+  // handle
+  ctx.strokeStyle = C.stripeAlt;
+  ctx.lineWidth = 2.2 * k;
+  ctx.beginPath();
+  ctx.arc(x, top, 5.5 * k, Math.PI, 0);
+  ctx.stroke();
+  // bag (striped, slightly wider at the bottom)
+  ctx.beginPath();
+  ctx.moveTo(x - w / 2 + 1.5 * k, top);
+  ctx.lineTo(x + w / 2 - 1.5 * k, top);
+  ctx.lineTo(x + w / 2, top + h);
+  ctx.lineTo(x - w / 2, top + h);
+  ctx.closePath();
+  ctx.fillStyle = C.stripeAlt;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = C.stripe;
+  for (let i = -2; i < 3; i += 2) ctx.fillRect(x + (i - 0.5) * 4.4 * k, top, 4.4 * k, h);
+  ctx.restore();
+  // coin
+  ctx.beginPath();
+  ctx.arc(x, top + h * 0.58, 4.6 * k, 0, Math.PI * 2);
+  ctx.fillStyle = C.coin;
+  ctx.fill();
+  ctx.lineWidth = 1.3 * k;
+  ctx.strokeStyle = C.coinEdge;
+  ctx.stroke();
   ctx.restore();
 }
 

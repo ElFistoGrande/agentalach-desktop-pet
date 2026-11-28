@@ -8,7 +8,9 @@ import { loadGame, saveGame } from "./save";
 import { checkNow, startUpdates } from "./updater";
 import { getVersion } from "@tauri-apps/api/app";
 import { startIntro } from "./intro";
-import { boardActive, boardBusy, compose, openFeed, overBoard, startBoard, stepBoard } from "./board";
+import { boardActive, boardBusy, closeComposer, closeFeed, compose, openFeed, overBoard, startBoard, stepBoard } from "./board";
+import { panelDragging } from "./drag";
+import { closeShop, currentOutfit, openShop, overShop, shopOpen, startShop, stepShop } from "./shop";
 import { drawMenu, hoveredSlot, openMenu, PieMenu, slotAction, stepMenu } from "./menu";
 import { Aim, drawAimArc, drawBand, drawToken, findCatch, launchVelocity, newToken, positionAt, pullTarget, spawnSpot, Token } from "./toss";
 import { CANVAS_W, createCanvas, createFxCanvas, draw, drawDropMark, drawPortal, FOOT_PAD, GROUND, petBox, PortalShape } from "./render";
@@ -100,7 +102,8 @@ function sayAwaySummary(elapsed: number, earned: number, before: Record<string, 
   ], balance.offline.summaryShowSec);
 }
 
-if (!loaded.fresh) {
+if (loaded.tampered) say([T.saveTampered], 6); // the save was edited by hand: progression starts over
+else if (!loaded.fresh) {
   const elapsed = (lastTick - game.lastSeen) / 1000;
   const before = { ...game.needs };
   const earned = advance(game, elapsed);
@@ -276,9 +279,18 @@ function stepPortalAnim(p: Portal | null, dt: number): Portal | null {
   return p.opening || p.t > 0 ? p : null;
 }
 
+/** Is the carried pet in this portal's drop zone (let go now and it falls in)? */
+const aimedAt = (p: Portal | null) =>
+  !!p && !!drag?.moved && ((snapTo?.portal === p && snap > 0.5) || (p === entry && inPortal(p, petState.x, petState.groundY)));
+
+/** Carried pet's border: the animation's (white) normally; the portal's color over a drop zone or falling through it. */
+function petOutline(): string | null {
+  if (aimedAt(snoozer) || (snoozer && transit?.via === snoozer)) return theme.snoozePortal.outline;
+  if (aimedAt(entry) || (entry && transit?.via === entry)) return theme.portal.outline ?? null;
+  return null;
+}
+
 function stepPortals(dt: number): boolean {
-  const aimedAt = (p: Portal) =>
-    !!drag?.moved && ((snapTo?.portal === p && snap > 0.5) || (p === entry && inPortal(p, petState.x, petState.groundY)));
   for (const p of [entry, snoozer]) if (p) p.glow += ((aimedAt(p) ? 1 : 0) - p.glow) * (1 - Math.exp(-dt * 15));
   SN.minutes.forEach((_, i) => {
     const target = snapTo && snapTo.portal === snoozer && snapTo.notch === i ? snap : 0;
@@ -608,8 +620,10 @@ function renderLoop(t: number) {
   }
   const dt = elapsed;
   const P = theme.pet;
-  stepBoard(dt, petState.x, petState.groundY - FOOT_PAD - petState.air - P.size * (P.body.height + P.headroom) - 10,
-    !isSnoozing() && !transit && !drag && !petState.air);
+  const headY = petState.groundY - FOOT_PAD - petState.air - P.size * (P.body.height + P.headroom) - 10;
+  const petHere = !isSnoozing() && !transit && !drag && !petState.air;
+  stepBoard(dt, petState.x, headY, petHere && !shopOpen()); // headlines wait while shopping
+  stepShop(petState.x, headY);
   if (menu && !stepMenu(menu, dt)) menu = null;
   drawFx(portals || tossing);
   stepParticles(dt);
@@ -646,12 +660,13 @@ function renderFrame(t: number, dt: number) {
   canvas.style.visibility = transit?.phase === "gap" || isSnoozing() ? "hidden" : "visible"; // away: between portals / snoozing
   positionCanvas();
   draw(ctx, {
-    state: petState.state, facing: petState.facing, needs: game.needs, currency: game.currency,
+    state: petState.state, facing: petState.facing, needs: game.needs, currency: game.currency, name: game.name,
     bubble: bubble?.lines ?? null, hud: hud.value, scale: spring.value, air: petState.air - canvasLift(), swing: swing.angle,
     // raised canvas: the real ground is below it, and the shadow is faint that high anyway
     shadow: transit?.phase !== "enter" && canvasLift() === 0, ...portalView(),
     flash: flashAmount(),
-    outlineColor: snoozer && ((snapTo?.portal === snoozer && snap > 0.5) || transit?.via === snoozer) ? theme.snoozePortal.outline : null,
+    outfit: currentOutfit(),
+    outlineColor: petOutline(),
   }, Math.max(0, t - petState.since) / 1000); // since can be a hair after this frame's timestamp
 }
 
@@ -677,7 +692,8 @@ setInterval(async () => {
     hovered = over;
     const tokenHover = overToken((cursor.x - origin.x) / scale, (cursor.y - origin.y) / scale);
     const boardHover = boardActive() && overBoard((cursor.x - origin.x) / scale, (cursor.y - origin.y) / scale);
-    const wantInput = over || tokenHover || boardHover || drag !== null || aim !== null || (menu !== null && !menu.closing); // keep mouse events for whole drags
+    const shopHover = overShop((cursor.x - origin.x) / scale, (cursor.y - origin.y) / scale);
+    const wantInput = over || tokenHover || boardHover || shopHover || panelDragging() || drag !== null || aim !== null || (menu !== null && !menu.closing); // keep mouse events for whole drags
     if (wantInput === ignoring) {
       ignoring = !wantInput;
       await win.setIgnoreCursorEvents(ignoring);
@@ -772,10 +788,16 @@ function pickSlot(action: string) {
   if (!menu) return;
   menu.closing = true;
   document.body.style.cursor = "default";
+  if (action === "board" || action === "feed") closeShop(); // one panel at a time
   if (action === "toss") startToss();
   else if (action === "board") compose();
   else if (action === "refill") feedPet();
   else if (action === "feed") openFeed();
+  else if (action === "shop") {
+    closeComposer();
+    closeFeed();
+    openShop();
+  }
 }
 
 // Token: press on it, pull back, let go to launch (capture phase so it wins over the pet).
@@ -880,13 +902,13 @@ function updateTray() {
       fmt(T.trayCurrency, { ...vars, amount: Math.floor(game.currency), mult: multiplier(game).toFixed(2) }),
       ...NEED_IDS.map((id) => fmt(T.trayNeed, { name: theme.needs[id].name, pct: Math.round(game.needs[id] * 100) })),
       isSnoozing()
-        ? fmt(T.traySnoozing, { pet: theme.pet.name, left: formatDuration(Math.max(60, (game.snoozeUntil - Date.now()) / 1000)) })
-        : fmt(T.trayState, { pet: theme.pet.name, state: T.stateNames[petState.state] }),
+        ? fmt(T.traySnoozing, { pet: game.name, left: formatDuration(Math.max(60, (game.snoozeUntil - Date.now()) / 1000)) })
+        : fmt(T.trayState, { pet: game.name, state: T.stateNames[petState.state] }),
     ],
     refill: fmt(T.refillAction, vars),
     refillEnabled: game.currency >= balance.refill.cost,
     toss: fmt(T.tossAction, { token: T.tokenName }),
-    wake: fmt(T.wakeAction, { pet: theme.pet.name }),
+    wake: fmt(T.wakeAction, { pet: game.name }),
     wakeEnabled: isSnoozing(),
     update: updateChecking ? T.updateChecking : fmt(T.updateAction, { version: appVersion }),
     updateEnabled: !updateChecking,
@@ -940,6 +962,11 @@ if (import.meta.env.DEV) {
   await listen<string>("dev", ({ payload }) => {
     if (payload === "reload") return location.reload();
     if (payload === "say") return say([lines[nextLine++ % lines.length]]);
+    if (payload === "coins") {
+      game.currency += 100; // shop testing
+      saveGame(game, Date.now());
+      return updateTray();
+    }
     if (payload === "away") {
       const before = Object.fromEntries(NEED_IDS.map((id) => [id, 1]));
       const after = Object.fromEntries(NEED_IDS.map((id, i) => [id, 0.75 - i * 0.12]));
@@ -971,8 +998,25 @@ startBoard({
   focusWindow: () => win.setFocus(),
 });
 
+// Shop: skins and accessories bought with coins; whatever is worn is drawn on the pet.
+startShop({
+  state: game.shop,
+  coins: () => game.currency,
+  spend: (amount) => {
+    game.currency = Math.max(0, game.currency - amount);
+    updateTray();
+  },
+  save: () => saveGame(game, Date.now()),
+  bought: () => {
+    setState("happy", B.happyDurationSec);
+    say([pick(T.shop.bought as string[])]);
+    emit("pet");
+  },
+  focusWindow: () => win.setFocus(),
+});
+
 // New versions install themselves, but only restart while nobody is playing with the pet.
 startUpdates(
-  () => !!(drag || transit || menu || token || aim || leap || boardBusy()),
+  () => !!(drag || transit || menu || token || aim || leap || boardBusy() || shopOpen()),
   () => saveGame(game, Date.now()),
 );

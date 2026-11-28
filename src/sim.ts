@@ -1,8 +1,9 @@
 // Pure game logic. Time advances analytically, so 1s ticks and 8h offline gaps use the same math.
-import { balance, NEED_IDS, StateId } from "./config";
+import { balance, NEED_IDS, randomName, StateId } from "./config";
 
 export interface GameState {
   saveVersion: number;
+  name: string; // picked at random when the pet is born
   needs: Record<string, number>; // 0..1
   currency: number;
   lastSeen: number; // epoch ms
@@ -10,11 +11,13 @@ export interface GameState {
   place: { x: number; y: number } | null; // where the user dropped the pet (CSS px), null = default
   snoozeUntil: number; // epoch ms; while in the future the pet is away (snoozing), 0 = awake
   board: { seen: number; name: string }; // message board: last post id fetched, remembered byline
+  shop: { owned: string[]; equipped: Record<string, string> }; // bought item ids; slot id → worn item id
 }
 
 export function newGame(now: number): GameState {
   return {
     saveVersion: balance.save.version,
+    name: randomName(),
     needs: Object.fromEntries(NEED_IDS.map((id) => [id, balance.needs.start])),
     currency: balance.currency.start,
     lastSeen: now,
@@ -22,6 +25,7 @@ export function newGame(now: number): GameState {
     place: null,
     snoozeUntil: 0,
     board: { seen: 0, name: "" },
+    shop: { owned: [], equipped: {} },
   };
 }
 
