@@ -526,7 +526,7 @@ function stepToss(dt: number): boolean {
       flash = TB.flashSec;
       setState("catch", TB.catchHoldSec);
       say([pick(T.tossCatch as string[])]);
-      feedToken(game); // a caught token is a snack: hunger (and the rest a bit) goes up
+      feedToken(game); // a caught token is a snack: hunger (and the rest a bit) goes up, and it pays a coin
       showNeedsGain();
       emit("pet");
       saveGame(game, Date.now());

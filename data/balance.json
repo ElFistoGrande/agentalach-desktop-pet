@@ -123,8 +123,8 @@
     "attempts": 3,
     "spawnMinDistPx": 300,
     "spawnMarginPx": 90,
-    "appearSec": 0.3,
-    "maxPullPx": 160,
+    "appearSec": 0.45,
+    "maxPullPx": 180,
     "minPullPx": 14,
     "power": 11,
     "gravityPxPerSec2": 1500,
@@ -144,6 +144,7 @@
     "springDamping": 14,
     "freePullFraction": 0.45,
     "edgeFullPull": 1.6,
+    "catchCoins": 1,
     "catchBoost": {
       "need_a": 0.2,
       "need_b": 0.05,

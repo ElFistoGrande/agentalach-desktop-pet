@@ -89,7 +89,7 @@ Every visible word, color and animation comes from the theme.
 
 A token appears somewhere on screen (right-click the pet → first pie-menu slot, or tray menu → "Toss a token"). Press on it, pull back
 like a slingshot (a dashed arc previews the throw) and let go. If the arc passes close to the pet,
-or a bit above it, the pet times a leap to catch it mid-air, then flashes orange, smiles and eats it: each need rises by `toss.catchBoost`. Three
+or a bit above it, the pet times a leap to catch it mid-air, then flashes orange, smiles and eats it: each need rises by `toss.catchBoost` and the player earns `toss.catchCoins` (1). Three
 tries per token. Look: `token` / `toss` in the theme; physics and tolerances: `toss` in `balance.json`.
 
 ## Signed saves

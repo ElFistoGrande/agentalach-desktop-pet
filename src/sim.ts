@@ -74,8 +74,10 @@ export function refill(s: GameState): boolean {
   return true;
 }
 
-/** The pet caught a tossed token (and ate it): each need goes up by its `toss.catchBoost`. */
+/** The pet caught a tossed token (and ate it): each need goes up by its `toss.catchBoost`, and the
+ * player earns `toss.catchCoins`. */
 export function feedToken(s: GameState) {
+  s.currency += balance.toss.catchCoins;
   const boost = balance.toss.catchBoost as Record<string, number>;
   for (const id of NEED_IDS) s.needs[id] = Math.min(1, s.needs[id] + (boost[id] ?? 0));
 }

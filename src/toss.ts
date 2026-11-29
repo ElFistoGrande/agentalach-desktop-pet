@@ -15,7 +15,7 @@ export interface Token {
   flying: boolean;
   t: number; // seconds since launch (position is computed exactly from launch + vel + t)
   spring: Vec; // velocity of the spring that holds it to the cursor / its rest spot while not flying
-  appear: number; // 0..1 pop-in amount
+  appear: number; // 0..1 pop-in amount (fade + scale up)
   fade: number; // 1 = visible, fades to 0 after a miss
   spin: number; // radians, for the coin-flip look
   triesLeft: number;
@@ -107,7 +107,7 @@ export function drawToken(ctx: CanvasRenderingContext2D, k: Token, scale = 1) {
   if (r <= 0.5 || k.fade <= 0) return;
   const flip = Math.max(0.15, Math.abs(Math.cos(k.spin))); // coin seen edge-on while spinning
   ctx.save();
-  ctx.globalAlpha = k.fade;
+  ctx.globalAlpha = k.fade * Math.min(1, k.appear * 1.6); // fades in a little ahead of the scale
   ctx.translate(k.pos.x, k.pos.y);
   ctx.scale(flip, 1);
   ctx.beginPath();
