@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { cursorPosition, getCurrentWindow, primaryMonitor } from "@tauri-apps/api/window";
-import { balance, fmt, NEED_IDS, pick, StateId, theme } from "./config";
+import { balance, fmt, NEED_IDS, newName, pick, StateId, theme } from "./config";
 import { advance, chooseState, feedToken, GameState, multiplier, pet, refill } from "./sim";
 import { loadGame, saveGame } from "./save";
 import { checkNow, startUpdates } from "./updater";
@@ -1166,6 +1166,7 @@ function updateTray() {
     toss: fmt(T.tossAction, { token: T.tokenName }),
     wake: fmt(T.wakeAction, { pet: game.name }),
     wakeEnabled: isSnoozing(),
+    rename: fmt(T.renameAction, { pet: game.name }),
     update: updateChecking ? T.updateChecking : fmt(T.updateAction, { version: appVersion }),
     updateEnabled: !updateChecking,
     restart: T.restartAction,
@@ -1200,6 +1201,18 @@ await listen("tray-update", async () => {
   else if (r.status === "dev") say([T.updateDev], 3);
   else if (r.status === "installing") say([fmt(T.updateInstalling, { version: r.version })], 3);
 });
+// New name: re-roll from theme.names (never the same one twice in a row); the pet tries it on.
+await listen("tray-rename", () => {
+  game.name = newName(game.name);
+  saveGame(game, Date.now());
+  updateTray();
+  hudPeekUntil = performance.now() + NB.peekSec * 1000; // the stats panel shows the new name
+  if (!isSnoozing() && !transit) {
+    setState("happy", B.happyDurationSec);
+    say([fmt(T.renamed, { pet: game.name })]);
+  }
+});
+
 await listen("tray-wake", () => {
   if (isSnoozing() && !transit) wakeUp(); // changed your mind: bring it back now
   updateTray();

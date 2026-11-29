@@ -119,3 +119,12 @@ export function randomName(): string {
   const N = theme.names;
   return N?.first?.length && N?.last?.length ? `${pick(N.first)} ${pick(N.last)}` : theme.pet.name;
 }
+
+/** A random name that isn't `current` (unless the theme has only the one). */
+export function newName(current: string): string {
+  for (let i = 0; i < 20; i++) {
+    const n = randomName();
+    if (n !== current) return n;
+  }
+  return current;
+}

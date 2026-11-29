@@ -41,7 +41,8 @@ through a portal. Tuning: `behavior.throw` in `data/balance.json`.
 While you hold it, a portal opens nearby: drop it in (aim the shadow at the portal)
 and it falls out of a second portal somewhere else on screen. Portal colors live in
 the theme (`portal`), sizes and timings in `data/balance.json` (`portal`). Use the
-tray menu to see stats, refill needs, or quit.
+tray menu to see stats, refill needs, give the pet a new random name (from `names` in the theme;
+words: `renameAction` / `renamed`), or quit.
 
 With more than one display connected, the tray menu gets a "Show on Screen" submenu: the pet lives on
 one screen at a time (the main one by default; the choice is kept in `screen.txt` next to the save).

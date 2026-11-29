@@ -494,6 +494,8 @@
     ],
     "traySnoozing": "{pet} is snoozing ({left} left)",
     "wakeAction": "Wake {pet} up",
+    "renameAction": "New Name for {pet}",
+    "renamed": "מעכשיו קוראים לי {pet}!",
     "board": {
       "menuAction": "פרסם בהפשקביל",
       "readAction": "קרא את הפשקביל",

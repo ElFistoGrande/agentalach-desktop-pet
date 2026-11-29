@@ -29,6 +29,7 @@ struct Tray {
     refill: MenuItem<Wry>,
     toss: MenuItem<Wry>,
     wake: MenuItem<Wry>,
+    rename: MenuItem<Wry>,
     update: MenuItem<Wry>,
     restart: MenuItem<Wry>,
     quit: MenuItem<Wry>,
@@ -137,6 +138,7 @@ fn update_tray(
     toss: String,
     wake: String,
     wake_enabled: bool,
+    rename: String,
     update: String,
     update_enabled: bool,
     restart: String,
@@ -159,6 +161,7 @@ fn update_tray(
     t.wake
         .set_enabled(wake_enabled)
         .map_err(|e| e.to_string())?;
+    t.rename.set_text(esc(&rename)).map_err(|e| e.to_string())?;
     t.update.set_text(esc(&update)).map_err(|e| e.to_string())?;
     t.update
         .set_enabled(update_enabled)
@@ -356,6 +359,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
     let refill = MenuItem::with_id(app, "refill", "Refill", true, None::<&str>)?;
     let toss = MenuItem::with_id(app, "toss", "Toss", true, None::<&str>)?;
     let wake = MenuItem::with_id(app, "wake", "Wake up", false, None::<&str>)?;
+    let rename = MenuItem::with_id(app, "rename", "New Name", true, None::<&str>)?;
     let update = MenuItem::with_id(app, "update", "Check for Updates…", true, None::<&str>)?;
     let restart = MenuItem::with_id(app, "restart", "Restart", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
@@ -365,7 +369,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
 
     let mut items: Vec<&dyn IsMenuItem<Wry>> =
         stats.iter().map(|s| s as &dyn IsMenuItem<Wry>).collect();
-    items.extend([&sep as &dyn IsMenuItem<Wry>, &refill, &toss, &wake]);
+    items.extend([&sep as &dyn IsMenuItem<Wry>, &refill, &toss, &wake, &rename]);
     if let Some(dev) = &dev {
         items.push(dev);
     }
@@ -387,6 +391,9 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
             }
             "wake" => {
                 let _ = app.emit("tray-wake", ());
+            }
+            "rename" => {
+                let _ = app.emit("tray-rename", ());
             }
             "update" => {
                 let _ = app.emit("tray-update", ());
@@ -434,6 +441,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
         refill,
         toss,
         wake,
+        rename,
         update,
         restart,
         quit,
