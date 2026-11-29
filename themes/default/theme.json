@@ -487,6 +487,7 @@
       "עוד פעם, עוד פעם!",
       "טעם גן עדן!"
     ],
+    "tossCombo": "קאָמבאָ ×{n}!",
     "snoozeNotches": [
       "15m",
       "30m",
@@ -619,7 +620,15 @@
   },
   "toss": {
     "aimColor": "#ffffff",
-    "flashColor": "#ff9a2e"
+    "flashColor": "#ff9a2e",
+    "combo": {
+      "label": "×{n} combo",
+      "text": "#ffffff",
+      "fill": "#ff7a1a",
+      "edge": "#a8430a",
+      "ring": "rgba(255,255,255,0.9)",
+      "track": "rgba(0,0,0,0.25)"
+    }
   },
   "menu": {
     "slotFill": "rgba(0,0,0,0.38)",
@@ -647,6 +656,18 @@
       "color": "#f7c948",
       "outline": "#8a5a0c",
       "size": 20
+    },
+    "combo": {
+      "glyph": "×{n} combo!",
+      "color": "#ff7a1a",
+      "outline": "#ffffff",
+      "size": 22
+    },
+    "comboBreak": {
+      "glyph": "combo ✕",
+      "color": "#8a8a94",
+      "outline": "#ffffff",
+      "size": 16
     }
   },
   "board": {

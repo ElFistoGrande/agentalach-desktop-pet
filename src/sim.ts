@@ -90,11 +90,18 @@ export function refill(s: GameState): boolean {
 }
 
 /** The pet caught a tossed token (and ate it): each need goes up by its `toss.catchBoost`, and the
- * player earns `toss.catchCoins`. */
-export function feedToken(s: GameState) {
-  s.currency += balance.toss.catchCoins;
+ * player earns `toss.catchCoins` × the combo multiplier. Returns the coins paid. */
+export function feedToken(s: GameState, comboMultiplier = 1): number {
+  const coins = balance.toss.catchCoins * comboMultiplier;
+  s.currency += coins;
   const boost = balance.toss.catchBoost as Record<string, number>;
   for (const id of NEED_IDS) s.needs[id] = Math.min(1, s.needs[id] + (boost[id] ?? 0));
+  return coins;
+}
+
+/** Coin multiplier for the `streak`-th catch in a row: ×1, ×2, ×3 … up to `toss.combo.maxMultiplier`. */
+export function comboMultiplier(streak: number): number {
+  return Math.max(1, Math.min(balance.toss.combo.maxMultiplier, streak));
 }
 
 /** Returns false while on cooldown. */

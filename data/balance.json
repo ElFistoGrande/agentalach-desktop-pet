@@ -145,6 +145,12 @@
     "freePullFraction": 0.45,
     "edgeFullPull": 1.6,
     "catchCoins": 1,
+    "combo": {
+      "maxMultiplier": 5,
+      "windowSec": 30,
+      "badgeOffsetPx": 30,
+      "popSec": 0.35
+    },
     "catchBoost": {
       "need_a": 0.2,
       "need_b": 0.05,

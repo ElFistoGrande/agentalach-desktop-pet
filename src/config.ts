@@ -73,7 +73,11 @@ export interface Theme {
   logos: Record<string, Logo>;
   particles: Record<string, { glyph: string; color: string; size: number; outline?: string }>; // floating emotes by event ID ({n} in a glyph = an amount)
   token: { color: string; edge: string; shine: string; radius: number; logo: { id: string; color: string; size: number; highlight?: string } };
-  toss: { aimColor: string; flashColor: string };
+  toss: {
+    aimColor: string;
+    flashColor: string;
+    combo: { label: string; text: string; fill: string; edge: string; ring: string; track: string }; // "×N combo" badge on the waiting token
+  };
   menu: { slotFill: string; slotFillActive: string; ring: string; emptyRing: string; labelBg: string; labelText: string };
   portal: PortalStyle;
   snoozePortal: PortalStyle & { label: string; outline: string }; // label = notch text, outline = pet border when snapped

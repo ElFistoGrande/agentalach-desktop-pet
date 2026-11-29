@@ -626,7 +626,7 @@ dependencies = [
 
 [[package]]
 name = "desktop-pet"
-version = "0.3.9"
+version = "0.3.10"
 dependencies = [
  "hex",
  "hmac",

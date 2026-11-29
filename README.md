@@ -93,6 +93,11 @@ like a slingshot (a dashed arc previews the throw) and let go. If the arc passes
 or a bit above it, the pet times a leap to catch it mid-air, then flashes orange, smiles and eats it: each need rises by `toss.catchBoost` and the player earns `toss.catchCoins` (1), shown as a gold "+1" floating up (`particles.coin` in the theme). Three
 tries per token. Look: `token` / `toss` in the theme; physics and tolerances: `toss` in `balance.json`.
 
+Catches in a row build a combo: the Nth catch in a row pays `catchCoins` × N (capped at `toss.combo.maxMultiplier`, 5), with a
+"×N combo!" popping up over the "+N". While a combo is live, the waiting token wears a "×N combo" badge showing what the next
+catch pays, with a ring that drains over `toss.combo.windowSec` (30s; paused while a toss is in the air). A miss or running out
+the clock ends it ("combo ✕"). Look: `toss.combo` and `particles.combo` / `particles.comboBreak` in the theme.
+
 ## Signed saves
 
 The save file is `{"save": "<game JSON>", "sig": "<HMAC-SHA256>"}`, signed and checked by the Rust side

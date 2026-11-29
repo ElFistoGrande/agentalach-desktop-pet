@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { cursorPosition, getCurrentWindow, primaryMonitor } from "@tauri-apps/api/window";
 import { balance, fmt, NEED_IDS, newName, pick, StateId, theme } from "./config";
-import { advance, chooseState, feedToken, GameState, multiplier, pet, refill } from "./sim";
+import { advance, chooseState, comboMultiplier, feedToken, GameState, multiplier, pet, refill } from "./sim";
 import { loadGame, saveGame } from "./save";
 import { checkNow, startUpdates } from "./updater";
 import { getVersion } from "@tauri-apps/api/app";
@@ -423,7 +423,46 @@ function drawFx(active: boolean) {
     if (aim && pullLength(token) >= TB.minPullPx) drawAimArc(fxCtx, token.pos, launchVelocity(token.home, token.pos), now);
   }
   if (token) drawToken(fxCtx, token);
+  if (token && !token.flying && combo.streak) drawComboBadge(token);
   fxDirty = active;
+}
+
+/** "×N combo" pill above the waiting token: what the next catch pays, with a ring that drains as the
+ * combo's time runs out. Bounces in after each catch. */
+function drawComboBadge(k: Token) {
+  const C = theme.toss.combo;
+  const text = fmt(C.label, { n: comboMultiplier(combo.streak + 1) });
+  const bounce = 1 + 0.35 * Math.sin((combo.pop / TC.popSec) * Math.PI);
+  const c = fxCtx;
+  c.save();
+  c.globalAlpha = Math.min(1, k.appear * 1.6) * k.fade;
+  c.translate(k.pos.x, k.pos.y - TC.badgeOffsetPx);
+  c.scale(bounce, bounce);
+  c.font = "bold 12px -apple-system, sans-serif";
+  const ringR = 6, pad = 7, gap = 5;
+  const w = c.measureText(text).width + pad * 2 + ringR * 2 + gap, h = 20;
+  c.beginPath();
+  c.roundRect(-w / 2, -h / 2, w, h, h / 2);
+  c.fillStyle = C.fill;
+  c.fill();
+  c.lineWidth = 1.5;
+  c.strokeStyle = C.edge;
+  c.stroke();
+  const rx = -w / 2 + pad + ringR; // timer ring at the pill's start
+  c.lineWidth = 2;
+  c.beginPath();
+  c.arc(rx, 0, ringR, 0, Math.PI * 2);
+  c.strokeStyle = C.track;
+  c.stroke();
+  c.beginPath();
+  c.arc(rx, 0, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, combo.left / TC.windowSec));
+  c.strokeStyle = C.ring;
+  c.stroke();
+  c.fillStyle = C.text;
+  c.textAlign = "left";
+  c.textBaseline = "middle";
+  c.fillText(text, rx + ringR + gap, 0.5);
+  c.restore();
 }
 
 /** Notch label to the right of its drop mark; when the pet snaps there it slides further out and grows. */
@@ -450,6 +489,16 @@ let aim: Aim | null = null; // pulling the token back, slingshot style
 // A planned leap to meet the token in the air; peaks exactly when the token arrives.
 let leap: null | { start: number; up: number; height: number; x0: number; x1: number; caught: boolean } = null;
 let flash = 0; // seconds of orange "fun" flash left after a catch
+// Catches in a row: each one pays more coins (comboMultiplier). A miss, or toss.combo.windowSec
+// without a catch, ends it.
+const TC = TB.combo;
+const combo = { streak: 0, left: 0, pop: 0 }; // left = seconds until it lapses; pop = badge bounce after a catch
+
+function breakCombo() {
+  if (combo.streak >= 2) emit("comboBreak");
+  combo.streak = 0;
+  combo.left = 0;
+}
 
 /** Orange "having fun" flash after a catch: one brief flash that fades out (0..1). */
 function flashAmount() {
@@ -487,6 +536,7 @@ function launchToken() {
 function tokenMissed() {
   if (!token) return;
   token.triesLeft--;
+  breakCombo();
   if (token.triesLeft <= 0) token = null;
   else Object.assign(token, { flying: false, t: 0, pos: { ...token.home }, spring: { x: 0, y: 0 }, appear: 0, fade: 1, spin: 0 }); // try again
 }
@@ -525,10 +575,15 @@ function stepToss(dt: number): boolean {
       token = null; // got it!
       flash = TB.flashSec;
       setState("catch", TB.catchHoldSec);
-      say([pick(T.tossCatch as string[])]);
-      feedToken(game); // a caught token is a snack: hunger (and the rest a bit) goes up, and it pays a coin
+      combo.streak++;
+      combo.left = TC.windowSec;
+      combo.pop = TC.popSec;
+      const mult = comboMultiplier(combo.streak);
+      say([mult > 1 ? fmt(T.tossCombo as string, { n: mult }) : pick(T.tossCatch as string[])]);
+      const coins = feedToken(game, mult); // a caught token is a snack: needs go up, and it pays coins (× the combo)
       showNeedsGain();
-      emit("coin", TB.catchCoins); // "+1" in the token's gold: it paid a coin
+      emit("coin", coins); // "+N" in the token's gold: what it paid
+      if (mult > 1) emit("combo", mult, -26); // "×N combo!" just above it
       saveGame(game, Date.now());
       updateTray();
     }
@@ -539,6 +594,11 @@ function stepToss(dt: number): boolean {
     }
   }
   flash = Math.max(0, flash - dt);
+  combo.pop = Math.max(0, combo.pop - dt);
+  if (combo.streak && !leap && !(token?.flying)) { // the clock stops while a toss is in the air
+    combo.left -= dt;
+    if (combo.left <= 0) breakCombo();
+  }
   return !!(token || leap || aim || flash > 0);
 }
 
@@ -656,14 +716,14 @@ function portalView(): { mask: (PortalShape & { keep: "above" | "below" }) | nul
 const PB2 = balance.particles;
 const particles: { id: string; text: string; x: number; y: number; t: number; phase: number }[] = [];
 
-/** `n` fills a "{n}" in the glyph (e.g. "+{n}" coins). */
-function emit(id: string, n?: number) {
+/** `n` fills a "{n}" in the glyph (e.g. "+{n}" coins); `dy` shifts it up/down from the pet's head. */
+function emit(id: string, n?: number, dy = 0) {
   const P = theme.particles[id];
   if (!P) return;
   const p = theme.pet;
   const headY = petState.groundY - FOOT_PAD - petState.air - p.size * p.body.height;
   const text = fmt(P.glyph, { n: n ?? 1 });
-  particles.push({ id, text, x: petState.x + p.size * 0.35, y: headY, t: 0, phase: Math.random() * Math.PI * 2 });
+  particles.push({ id, text, x: petState.x + p.size * 0.35, y: headY + dy, t: 0, phase: Math.random() * Math.PI * 2 });
 }
 
 function stepParticles(dt: number) {
@@ -1244,7 +1304,7 @@ await listen("tray-quit", async () => {
 // ---- dev menu (debug builds only: the tray's "Dev" submenu sends these) ------------------
 if (import.meta.env.DEV) {
   const lines: string[] = [
-    ...T.click, T.clickCooldown, ...T.tossCatch, T.refilled, fmt(T.refillTooPoor, { currency: speechCurrency }),
+    ...T.click, T.clickCooldown, ...T.tossCatch, fmt(T.tossCombo as string, { n: 3 }), T.refilled, fmt(T.refillTooPoor, { currency: speechCurrency }),
   ];
   let nextLine = 0;
   // free to start something new: not mid-drag/toss/portal (a pending arrival can be restarted)
