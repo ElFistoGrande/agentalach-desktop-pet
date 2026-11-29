@@ -3,12 +3,22 @@
 
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
-use std::{fs, path::PathBuf, process::Command, sync::Mutex, thread, time::Duration};
+use std::{
+    fs,
+    path::PathBuf,
+    process::Command,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
+    thread,
+    time::Duration,
+};
 use tauri::{
     image::Image,
-    menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
+    menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::TrayIconBuilder,
-    AppHandle, Emitter, Manager, State, Wry,
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Monitor, State, WebviewWindow, Wry,
 };
 
 const STAT_LINES: usize = 5;
@@ -20,6 +30,7 @@ struct Tray {
     toss: MenuItem<Wry>,
     wake: MenuItem<Wry>,
     update: MenuItem<Wry>,
+    restart: MenuItem<Wry>,
     quit: MenuItem<Wry>,
 }
 
@@ -128,7 +139,10 @@ fn update_tray(
     wake_enabled: bool,
     update: String,
     update_enabled: bool,
+    restart: String,
     quit: String,
+    screen: String,
+    screens: State<Screens>,
 ) -> Result<(), String> {
     // Menu labels treat '&' as a mnemonic marker; escape so theme text shows verbatim.
     let esc = |s: &str| s.replace('&', "&&");
@@ -149,6 +163,8 @@ fn update_tray(
     t.update
         .set_enabled(update_enabled)
         .map_err(|e| e.to_string())?;
+    t.restart.set_text(esc(&restart)).map_err(|e| e.to_string())?;
+    screens.submenu.set_text(esc(&screen)).map_err(|e| e.to_string())?;
     t.quit.set_text(esc(&quit)).map_err(|e| e.to_string())
 }
 
@@ -278,6 +294,29 @@ fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
+static RESTART_PENDING: AtomicBool = AtomicBool::new(false);
+
+/// Release builds relaunch the process. Dev builds only reload the webview: under `tauri dev`
+/// the process exiting also stops the dev server, so a relaunched binary would have no UI.
+fn do_restart(app: &AppHandle) {
+    if !RESTART_PENDING.swap(false, Ordering::SeqCst) {
+        return; // already handled (frontend answered, or the fallback fired)
+    }
+    if cfg!(debug_assertions) {
+        if let Some(win) = app.get_webview_window("main") {
+            let _ = win.set_ignore_cursor_events(true);
+            let _ = win.reload();
+        }
+    } else {
+        app.restart();
+    }
+}
+
+#[tauri::command]
+fn restart_app(app: AppHandle) {
+    do_restart(&app);
+}
+
 fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
     let stats = (0..STAT_LINES)
         .map(|i| MenuItem::with_id(app, format!("stat{i}"), "…", false, None::<&str>))
@@ -286,6 +325,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
     let toss = MenuItem::with_id(app, "toss", "Toss", true, None::<&str>)?;
     let wake = MenuItem::with_id(app, "wake", "Wake up", false, None::<&str>)?;
     let update = MenuItem::with_id(app, "update", "Check for Updates…", true, None::<&str>)?;
+    let restart = MenuItem::with_id(app, "restart", "Restart", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
@@ -298,7 +338,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
         items.push(dev);
     }
     items.extend([&sep2 as &dyn IsMenuItem<Wry>, &update]);
-    items.push(&quit);
+    items.extend([&restart as &dyn IsMenuItem<Wry>, &quit]);
     let menu = Menu::with_items(app, &items)?;
 
     TrayIconBuilder::with_id("main")
@@ -319,8 +359,24 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
             "update" => {
                 let _ = app.emit("tray-update", ());
             }
+            id if id.starts_with("screen:") => {
+                if let Ok(i) = id["screen:".len()..].parse::<usize>() {
+                    choose_screen(app, i);
+                }
+            }
             id if id.starts_with("dev:") => {
                 let _ = app.emit("dev", &id["dev:".len()..]);
+            }
+            "restart" => {
+                // Escape hatch for when the overlay stops taking clicks. Frontend saves then
+                // calls restart_app; restart anyway if it doesn't answer (it may be wedged).
+                RESTART_PENDING.store(true, Ordering::SeqCst);
+                let _ = app.emit("tray-restart", ());
+                let app = app.clone();
+                thread::spawn(move || {
+                    thread::sleep(Duration::from_millis(1500));
+                    do_restart(&app);
+                });
             }
             "quit" => {
                 // Frontend saves then calls quit_app; exit anyway if it doesn't answer.
@@ -342,6 +398,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
         toss,
         wake,
         update,
+        restart,
         quit,
     })
 }
@@ -356,9 +413,10 @@ fn dev_menu(app: &tauri::App) -> tauri::Result<Submenu<Wry>> {
     let away = item("away", "Show \"while you were away\"")?;
     let say = item("say", "Say next line")?;
     let coins = item("coins", "+100 coins")?;
+    let hungry = item("hungry", "Make hungry (to test feeding)")?;
     let sep = PredefinedMenuItem::separator(app)?;
     let reload = item("reload", "Reload")?;
-    Submenu::with_items(app, "Dev", true, &[&intro, &drop_in, &snooze, &away, &say, &coins, &sep, &reload])
+    Submenu::with_items(app, "Dev", true, &[&intro, &drop_in, &snooze, &away, &say, &coins, &hungry, &sep, &reload])
 }
 
 /// Dev-only (PET_DEV_POPUP_MENU=1): pops the tray menu under the tray icon after a few
@@ -383,6 +441,260 @@ fn dev_popup_menu(app: AppHandle, menu: Menu<Wry>) {
     });
 }
 
+// ---- the overlay covers one screen: the primary one, or the one picked in the tray's Screen submenu ----
+
+/// The tray's Screen submenu (only in the menu while 2+ screens are connected) and the picked screen.
+struct Screens {
+    submenu: Submenu<Wry>,
+    shown: AtomicBool,
+    /// Picked screen as "name@x,y"; kept while it's unplugged so the pet goes back when it returns.
+    chosen: Mutex<Option<String>>,
+    /// Keys of the screens listed in the submenu, by item index.
+    listed: Mutex<Vec<String>>,
+}
+
+/// Screen names as macOS shows them ("DELL P2722HE", "Built-in Retina Display"), by each screen's
+/// top-left corner in logical px. Tauri itself only knows "Monitor #<model number>".
+type ScreenNames = Vec<((i64, i64), String)>;
+
+#[cfg(target_os = "macos")]
+fn screen_names(app: &AppHandle) -> ScreenNames {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSScreen;
+    fn collect(mtm: MainThreadMarker) -> ScreenNames {
+        let screens = NSScreen::screens(mtm);
+        let main_h = screens.firstObject().map_or(0.0, |s| s.frame().size.height);
+        screens
+            .iter()
+            .map(|s| {
+                let f = s.frame(); // bottom-left origin, flipped to top-left like CGDisplayBounds
+                let top = main_h - f.origin.y - f.size.height;
+                ((f.origin.x.round() as i64, top.round() as i64), s.localizedName().to_string())
+            })
+            .collect()
+    }
+    if let Some(mtm) = MainThreadMarker::new() {
+        return collect(mtm);
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(mtm) = MainThreadMarker::new() {
+            let _ = tx.send(collect(mtm));
+        }
+    });
+    rx.recv_timeout(Duration::from_secs(1)).unwrap_or_default()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn screen_names(_app: &AppHandle) -> ScreenNames {
+    Vec::new()
+}
+
+/// A screen's top-left corner in logical px (Tauri's position is that times the screen's own scale).
+fn logical_corner(m: &Monitor) -> (i64, i64) {
+    let (p, k) = (m.position(), m.scale_factor());
+    ((f64::from(p.x) / k).round() as i64, (f64::from(p.y) / k).round() as i64)
+}
+
+fn display_name(m: &Monitor, names: &ScreenNames) -> String {
+    let at = logical_corner(m);
+    names
+        .iter()
+        .find(|(corner, _)| *corner == at)
+        .map(|(_, name)| name.clone())
+        .or_else(|| m.name().cloned())
+        .unwrap_or_else(|| "Screen".into())
+}
+
+fn screen_key(m: &Monitor, names: &ScreenNames) -> String {
+    let (x, y) = logical_corner(m);
+    format!("{}@{x},{y}", display_name(m, names))
+}
+
+fn screen_name(key: &str) -> &str {
+    key.rsplit_once('@').map_or(key, |(name, _)| name)
+}
+
+fn screen_file(app: &AppHandle) -> Option<PathBuf> {
+    save_path(app).ok().map(|p| p.with_file_name("screen.txt"))
+}
+
+/// The picked screen if it's connected (same name and place, else same name), otherwise the primary one.
+fn target_screen(app: &AppHandle, win: &WebviewWindow, names: &ScreenNames) -> Option<Monitor> {
+    let chosen = app.state::<Screens>().chosen.lock().unwrap().clone();
+    if let Some(key) = chosen {
+        let all = win.available_monitors().unwrap_or_default();
+        let found = all.iter().find(|m| screen_key(m, names) == key).or_else(|| {
+            all.iter().find(|m| display_name(m, names) == screen_name(&key))
+        });
+        if let Some(m) = found {
+            return Some(m.clone());
+        }
+    }
+    win.primary_monitor().ok().flatten()
+}
+
+/// Logical px the Dock takes from each edge of the overlay; the pet's floor and walls sit inside them.
+struct DockInsets(Mutex<serde_json::Value>);
+
+/// Cover the target screen below the menu bar, Dock area included (so the snooze portal can rise from
+/// the real bottom edge and a carried pet can hang over the Dock), and record the Dock's insets.
+fn fit_to_screen(app: &AppHandle, win: &WebviewWindow) -> tauri::Result<()> {
+    let names = screen_names(app);
+    let Some(m) = target_screen(app, win, &names) else { return Ok(()) };
+    let (pos, size, work) = (*m.position(), *m.size(), *m.work_area());
+    let (right, bottom) = (pos.x + size.width as i32, pos.y + size.height as i32);
+    let top = work.position.y; // just below the menu bar (the Dock never sits at the top)
+    // Tauri's monitor numbers are physical px at that screen's own scale; a physical position would be
+    // read at the window's current scale instead, which is wrong when moving between 1x and 2x screens.
+    let k = m.scale_factor();
+    let logical = |px: i32| f64::from(px) / k;
+    win.set_position(LogicalPosition::new(logical(pos.x), logical(top)))?;
+    win.set_size(LogicalSize::new(logical(size.width as i32), logical((bottom - top).max(1))))?;
+
+    let inset = |px: i32| logical(px.max(0));
+    let insets = serde_json::json!({
+        "left": inset(work.position.x - pos.x),
+        "right": inset(right - (work.position.x + work.size.width as i32)),
+        "bottom": inset(bottom - (work.position.y + work.size.height as i32)),
+    });
+    let changed = {
+        let state = app.state::<DockInsets>();
+        let mut current = state.0.lock().unwrap();
+        let changed = *current != insets;
+        *current = insets;
+        changed
+    };
+    if changed {
+        let _ = app.emit("screen-changed", ()); // Dock moved or resized: the window size may not change
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn dock_insets(insets: State<DockInsets>) -> serde_json::Value {
+    insets.0.lock().unwrap().clone()
+}
+
+/// The window level `alwaysOnTop` gave the overlay, saved while it's raised over the Dock.
+#[cfg(target_os = "macos")]
+static NORMAL_LEVEL: Mutex<Option<isize>> = Mutex::new(None);
+
+/// While the pet is carried the overlay goes just above the Dock (level 20), so the pet can hang over it;
+/// otherwise it keeps its usual always-on-top level, below the Dock and its magnified icons.
+#[tauri::command]
+fn set_over_dock(win: WebviewWindow, on: bool) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        const ABOVE_DOCK: isize = 21;
+        let ns_window = win.ns_window().map_err(|e| e.to_string())? as usize;
+        win.run_on_main_thread(move || unsafe {
+            let ns_window = ns_window as *mut objc2::runtime::AnyObject;
+            let mut normal = NORMAL_LEVEL.lock().unwrap();
+            if on && normal.is_none() {
+                let level: isize = objc2::msg_send![ns_window, level];
+                *normal = Some(level);
+                let _: () = objc2::msg_send![ns_window, setLevel: ABOVE_DOCK];
+            } else if let (false, Some(level)) = (on, normal.take()) {
+                let _: () = objc2::msg_send![ns_window, setLevel: level];
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (win, on);
+    Ok(())
+}
+
+/// Rebuild the Screen submenu (a check next to the pet's screen) and show it only with 2+ screens.
+fn refresh_screens(app: &AppHandle, win: &WebviewWindow) -> tauri::Result<()> {
+    let screens = app.state::<Screens>();
+    let all = win.available_monitors().unwrap_or_default();
+    let names = screen_names(app);
+    let current = target_screen(app, win, &names).map(|m| screen_key(&m, &names));
+    for item in screens.submenu.items()? {
+        screens.submenu.remove(&item)?;
+    }
+    let keys: Vec<String> = all.iter().map(|m| screen_key(m, &names)).collect();
+    for (i, key) in keys.iter().enumerate() {
+        let name = screen_name(key);
+        let label = if keys.iter().filter(|k| screen_name(k) == name).count() > 1 {
+            format!("{name} ({})", i + 1) // two of the same model
+        } else {
+            name.to_string()
+        };
+        let item = CheckMenuItem::with_id(
+            app,
+            format!("screen:{i}"),
+            label.replace('&', "&&"),
+            true,
+            current.as_deref() == Some(key.as_str()),
+            None::<&str>,
+        )?;
+        screens.submenu.append(&item)?;
+    }
+    *screens.listed.lock().unwrap() = keys;
+
+    let want = all.len() > 1;
+    if want != screens.shown.swap(want, Ordering::SeqCst) {
+        let menu = app.state::<Mutex<Tray>>().lock().unwrap().menu.clone();
+        if want {
+            // just above "Check for Updates…"
+            let at = menu.items()?.iter().position(|i| i.id() == "update").unwrap_or(0);
+            menu.insert(&screens.submenu, at)?;
+        } else {
+            menu.remove(&screens.submenu)?;
+        }
+    }
+    Ok(())
+}
+
+/// Picked in the Screen submenu: remember it, move the overlay there, and let the pet drop in.
+fn choose_screen(app: &AppHandle, i: usize) {
+    let Some(win) = app.get_webview_window("main") else { return };
+    let screens = app.state::<Screens>();
+    let Some(key) = screens.listed.lock().unwrap().get(i).cloned() else { return };
+    if let Some(path) = screen_file(app) {
+        let _ = fs::write(path, &key);
+    }
+    *screens.chosen.lock().unwrap() = Some(key);
+    let _ = fit_to_screen(app, &win);
+    let _ = refresh_screens(app, &win);
+    let _ = app.emit("screen-moved", ());
+}
+
+/// Fingerprint of the display setup: which screen is primary, every screen's frame, work area and scale.
+fn displays_key(win: &WebviewWindow) -> String {
+    let primary = win.primary_monitor().ok().flatten().map(|m| *m.position());
+    let frames: Vec<String> = win
+        .available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .map(|m| {
+            let a = m.work_area();
+            format!("{:?} {:?} {:?} {:?} {}", m.position(), m.size(), a.position, a.size, m.scale_factor())
+        })
+        .collect();
+    format!("{primary:?} {}", frames.join(" | "))
+}
+
+/// Screen plugged in or out, resolution or scaling changed, Dock moved: refit the overlay and the menu.
+/// The webview then gets a resize event and re-lays itself out.
+fn watch_displays(app: AppHandle, win: WebviewWindow) {
+    thread::spawn(move || {
+        let mut last = displays_key(&win);
+        loop {
+            thread::sleep(Duration::from_secs(2));
+            let now = displays_key(&win);
+            if now != last {
+                last = now;
+                let _ = fit_to_screen(&app, &win);
+                let _ = refresh_screens(&app, &win);
+            }
+        }
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -393,11 +705,15 @@ pub fn run() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory); // no Dock icon
 
             let win = app.get_webview_window("main").expect("main window");
-            if let Some(monitor) = win.primary_monitor()? {
-                let area = monitor.work_area(); // screen minus menu bar & Dock
-                win.set_position(area.position)?;
-                win.set_size(area.size)?;
-            }
+            let chosen = screen_file(app.handle()).and_then(|p| fs::read_to_string(p).ok());
+            app.manage(Screens {
+                submenu: Submenu::with_id(app, "screens", "Show on Screen", true)?,
+                shown: AtomicBool::new(false),
+                chosen: Mutex::new(chosen.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())),
+                listed: Mutex::new(Vec::new()),
+            });
+            app.manage(DockInsets(Mutex::new(serde_json::json!({ "left": 0, "right": 0, "bottom": 0 }))));
+            fit_to_screen(app.handle(), &win)?;
             win.set_visible_on_all_workspaces(true)?;
             win.set_ignore_cursor_events(true)?;
             win.show()?;
@@ -407,6 +723,8 @@ pub fn run() {
                 dev_popup_menu(app.handle().clone(), tray.menu.clone());
             }
             app.manage(Mutex::new(tray));
+            refresh_screens(app.handle(), &win)?;
+            watch_displays(app.handle().clone(), win.clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -416,6 +734,9 @@ pub fn run() {
             list_apps,
             app_icons,
             run_shortcut,
+            dock_insets,
+            set_over_dock,
+            restart_app,
             quit_app
         ])
         .run(tauri::generate_context!())

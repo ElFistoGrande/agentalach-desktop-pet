@@ -1,6 +1,7 @@
 // Message board ("הפשקביל"): every pet polls a shared board; anyone can post a headline from the
 // pie menu. New posts spin in as a miniature newspaper front page floating above the pet.
 // Server: /server (Cloudflare Worker + D1). Look + words: theme.board / theme.text.board; numbers: balance.board.
+import { floorY, leftX, rightX } from "./screen";
 import { balance, fmt, theme } from "./config";
 import { draggable, injectDragStyles } from "./drag";
 
@@ -249,7 +250,7 @@ function buildPost(p: Post): HTMLElement {
 function place(paper: HTMLElement) {
   const anchor = pins.get(paper) ?? anchorNow();
   const w = paper.offsetWidth, h = paper.offsetHeight, m = 8;
-  const x = Math.min(Math.max(anchor.x - w / 2, m), window.innerWidth - w - m);
+  const x = Math.min(Math.max(anchor.x - w / 2, leftX() + m), rightX() - w - m);
   const y = Math.max(m, anchor.y - h);
   paper.style.left = `${x}px`;
   paper.style.top = `${y}px`;
@@ -413,7 +414,7 @@ export function openFeed() {
   queue.length = 0; // reading the whole paper covers whatever was waiting to pop up
 
   const w = BB.feedWidthPx;
-  const h = Math.min(Math.round(w * BB.feedAspect), window.innerHeight - 16);
+  const h = Math.min(Math.round(w * BB.feedAspect), floorY() - 16);
   const paper = frontPage(TB.feedIssue, Date.now(), false);
   paper.classList.add("feed");
   paper.style.width = `${w}px`;

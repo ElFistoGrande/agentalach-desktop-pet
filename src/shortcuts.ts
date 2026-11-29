@@ -1,6 +1,7 @@
 // Pie-menu shortcuts: the "shortcut:N" slots in balance.menu.items launch an app or a website, lock the
 // screen, or take an area screenshot straight to the clipboard. An empty slot opens a little picker;
 // ⌥-click a set one to change it. The work itself is done by the Rust side (run_shortcut).
+import { leftX, rightX } from "./screen";
 import { invoke } from "@tauri-apps/api/core";
 import { balance, theme } from "./config";
 import { draggable, injectDragStyles } from "./drag";
@@ -313,7 +314,7 @@ function choose(s: Shortcut | null) {
 
 function place(p: HTMLElement) {
   const w = p.offsetWidth, h = p.offsetHeight, m = 8;
-  p.style.left = `${Math.min(Math.max(anchor.x - w / 2, m), window.innerWidth - w - m)}px`;
+  p.style.left = `${Math.min(Math.max(anchor.x - w / 2, leftX() + m), rightX() - w - m)}px`;
   p.style.top = `${Math.max(m, anchor.y - h)}px`;
 }
 

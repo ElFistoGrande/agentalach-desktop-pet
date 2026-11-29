@@ -469,6 +469,8 @@
       "catch": "having fun"
     },
     "refillAction": "Feed & pamper ({cost} {currency})",
+    "screenMenu": "Show on Screen",
+    "restartAction": "Restart",
     "quitAction": "Quit",
     "updateAction": "Check for Updates… (v{version})",
     "updateChecking": "Checking for Updates…",

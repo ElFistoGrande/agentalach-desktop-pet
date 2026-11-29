@@ -2,6 +2,7 @@
 // Grab anywhere except controls and scrolling content, so clicking, typing and scrolling still work.
 
 import { balance, theme } from "./config";
+import { floorY, leftX, rightX } from "./screen";
 
 const SKIP = "button, input, textarea, a, [role=button], .grid, .list";
 let active = false;
@@ -53,8 +54,8 @@ export function draggable(panel: HTMLElement, moved?: () => void) {
     panel.classList.add("dragging");
     kick(panel, PD.liftScale, PD.liftKick);
     const move = (ev: MouseEvent) => {
-      panel.style.left = `${Math.min(Math.max(ox + ev.clientX - sx, 0), window.innerWidth - w)}px`;
-      panel.style.top = `${Math.min(Math.max(oy + ev.clientY - sy, 0), window.innerHeight - h)}px`;
+      panel.style.left = `${Math.min(Math.max(ox + ev.clientX - sx, leftX()), rightX() - w)}px`;
+      panel.style.top = `${Math.min(Math.max(oy + ev.clientY - sy, 0), floorY() - h)}px`;
     };
     const up = () => {
       active = false;
@@ -67,6 +68,15 @@ export function draggable(panel: HTMLElement, moved?: () => void) {
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
   });
+}
+
+/** The screen or Dock changed: pull panels back inside the area the Dock leaves free. */
+export function keepPanelsOnScreen() {
+  for (const panel of document.querySelectorAll<HTMLElement>(".draggable")) {
+    const x = parseFloat(panel.style.left) || 0, y = parseFloat(panel.style.top) || 0;
+    panel.style.left = `${Math.max(leftX(), Math.min(x, rightX() - panel.offsetWidth))}px`;
+    panel.style.top = `${Math.max(0, Math.min(y, floorY() - panel.offsetHeight))}px`;
+  }
 }
 
 /** Cursor styles shared by every draggable panel. */

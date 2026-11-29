@@ -10,11 +10,13 @@ export const GROUND = 260;
 export const FOOT_PAD = 8;
 /** How far the stats panel slides while fading in/out. */
 const HUD_SLIDE_PX = 8;
+const BAR_SWELL = 4; // a bar 10% past full is 40% taller
 
 export interface View {
   state: StateId;
   facing: 1 | -1;
-  needs: Record<string, number>;
+  needs: Record<string, number>; // as shown: springs past the real value when it changes (can go above 1)
+  needVelocity?: Record<string, number>; // per bar, /s: a filling bar shines brighter the faster it moves
   currency: number;
   name: string; // shown at the top of the stats panel
   bubble: string[] | null; // lines of text above the pet
@@ -43,27 +45,37 @@ export interface Outfit {
 /** A portal as drawn: center, radii and highlight (0..1). Coordinates are in the target canvas. */
 export interface PortalShape { x: number; y: number; rx: number; ry: number; glow: number; up?: boolean }
 
-function makeCanvas(): HTMLCanvasElement {
-  const c = document.createElement("canvas");
+// Every canvas with its CSS size, so all of them can be rebuilt when the screen or its scaling changes.
+const sized = new Map<HTMLCanvasElement, () => [number, number]>();
+
+function fit(c: HTMLCanvasElement, size: () => [number, number]) {
+  const [w, h] = size();
   const dpr = window.devicePixelRatio || 1;
-  c.width = CANVAS_W * dpr;
-  c.height = CANVAS_H * dpr;
-  c.style.width = `${CANVAS_W}px`;
-  c.style.height = `${CANVAS_H}px`;
-  c.getContext("2d")!.scale(dpr, dpr);
+  c.width = w * dpr; // also clears it and resets the transform
+  c.height = h * dpr;
+  c.style.width = `${w}px`;
+  c.style.height = `${h}px`;
+  c.getContext("2d")!.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function sizedCanvas(size: () => [number, number]): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  sized.set(c, size);
+  fit(c, size);
   return c;
+}
+
+const makeCanvas = () => sizedCanvas(() => [CANVAS_W, CANVAS_H]);
+
+/** Rebuild every canvas for the current window size and pixel ratio (they come back blank). */
+export function refitCanvases() {
+  for (const [c, size] of sized) fit(c, size);
 }
 
 /** Full-window layer behind the pet for portals. Never takes mouse input. */
 export function createFxCanvas(): HTMLCanvasElement {
-  const c = document.createElement("canvas");
-  const dpr = window.devicePixelRatio || 1;
-  c.width = window.innerWidth * dpr;
-  c.height = window.innerHeight * dpr;
-  c.style.width = `${window.innerWidth}px`;
-  c.style.height = `${window.innerHeight}px`;
+  const c = sizedCanvas(() => [window.innerWidth, window.innerHeight]);
   c.style.pointerEvents = "none";
-  c.getContext("2d")!.scale(dpr, dpr);
   document.body.appendChild(c);
   return c;
 }
@@ -487,7 +499,17 @@ function drawHud(ctx: CanvasRenderingContext2D, v: View, cx: number, bottom: num
   NEED_IDS.forEach((id, i) => {
     const by = barsTop + i * (barH + barGap);
     roundRect(ctx, x + pad, by, boxW - pad * 2, barH, 2, theme.hud.track);
-    roundRect(ctx, x + pad, by, (boxW - pad * 2) * v.needs[id], barH, 2, theme.needs[id].color);
+    // past full, the overshoot can't widen the bar: it swells taller instead (centered on its track)
+    const n = v.needs[id], over = Math.max(0, n - 1), h = barH * (1 + over * BAR_SWELL);
+    const bw = (boxW - pad * 2) * Math.max(0, Math.min(1, n));
+    roundRect(ctx, x + pad, by - (h - barH) / 2, bw, h, h / 2, theme.needs[id].color);
+    const shine = Math.min(0.55, Math.abs(v.needVelocity?.[id] ?? 0) * 0.35);
+    if (shine > 0.01 && bw > 0) {
+      ctx.save();
+      ctx.globalAlpha = shine;
+      roundRect(ctx, x + pad, by - (h - barH) / 2, bw, h, h / 2, "#ffffff");
+      ctx.restore();
+    }
   });
   return y - 6;
 }

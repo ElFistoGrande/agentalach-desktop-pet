@@ -2,6 +2,7 @@
 // pie menu as a little storefront above the pet: tabs per slot, a grid of cards, each showing the pet
 // wearing that item. Hovering a card also tries it on the real pet.
 // Catalog + look: theme.shop / theme.text.shop; prices + size: balance.shop.
+import { floorY, leftX, rightX } from "./screen";
 import { balance, fmt, ShopItem, theme } from "./config";
 import { drawPetPreview, Outfit } from "./render";
 import { draggable, injectDragStyles } from "./drag";
@@ -285,7 +286,7 @@ function showTab(id: string) {
 // ---- the panel ----------------------------------------------------------------------------
 function place(p: HTMLElement) {
   const w = p.offsetWidth, h = p.offsetHeight, m = 8;
-  const x = Math.min(Math.max(anchor.x - w / 2, m), window.innerWidth - w - m);
+  const x = Math.min(Math.max(anchor.x - w / 2, leftX() + m), rightX() - w - m);
   const y = Math.max(m, anchor.y - h);
   p.style.left = `${x}px`;
   p.style.top = `${y}px`;
@@ -298,7 +299,7 @@ export function openShop() {
   const p = el("div", "shop");
   p.tabIndex = -1;
   p.style.width = `${SB.widthPx}px`;
-  p.style.height = `${Math.min(SB.maxHeightPx, window.innerHeight - 16)}px`;
+  p.style.height = `${Math.min(SB.maxHeightPx, floorY() - 16)}px`;
 
   const title = el("div");
   title.append(el("div", "masthead", TS.masthead), el("div", "sub", TS.subtitle));

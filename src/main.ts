@@ -9,12 +9,13 @@ import { checkNow, startUpdates } from "./updater";
 import { getVersion } from "@tauri-apps/api/app";
 import { startIntro } from "./intro";
 import { boardActive, boardBusy, closeComposer, closeFeed, compose, openFeed, overBoard, startBoard, stepBoard } from "./board";
-import { panelDragging } from "./drag";
+import { keepPanelsOnScreen, panelDragging } from "./drag";
 import { closeShop, currentOutfit, openShop, overShop, shopOpen, startShop, stepShop } from "./shop";
 import { closePicker, overPicker, pickerOpen, pickShortcut, shortcutSlot, startShortcuts, stepShortcuts } from "./shortcuts";
 import { drawMenu, hoveredSlot, openMenu, PieMenu, slotAction, stepMenu } from "./menu";
 import { Aim, drawAimArc, drawBand, drawToken, findCatch, launchVelocity, newToken, positionAt, pullTarget, spawnSpot, Token } from "./toss";
-import { CANVAS_W, createCanvas, createFxCanvas, draw, drawDropMark, drawPortal, FOOT_PAD, GROUND, petBox, PortalShape } from "./render";
+import { floorY, leftX, readInsets, rightX } from "./screen";
+import { CANVAS_W, createCanvas, createFxCanvas, draw, drawDropMark, drawPortal, FOOT_PAD, GROUND, petBox, PortalShape, refitCanvases } from "./render";
 
 const win = getCurrentWindow();
 const fx = createFxCanvas(); // portals, behind the pet
@@ -35,11 +36,15 @@ let lastTick = Date.now();
 // Limits come from the pet's own size (not the larger canvas), so it can sit flush against any screen edge.
 const PET_HALF_W = theme.pet.size / 2;
 const PET_H = theme.pet.size * (theme.pet.body.height + theme.pet.headroom);
-const clampX = (x: number) => Math.min(Math.max(x, PET_HALF_W), window.innerWidth - PET_HALF_W);
-const clampY = (y: number, air = 0) => Math.min(Math.max(y, PET_H + air), window.innerHeight);
+// The floor and walls stop at the Dock; only a carried pet may hang over it (clampCarried*).
+await readInsets();
+const clampX = (x: number) => Math.min(Math.max(x, leftX() + PET_HALF_W), rightX() - PET_HALF_W);
+const clampY = (y: number, air = 0) => Math.min(Math.max(y, PET_H + air), floorY());
+const clampCarriedX = (x: number) => Math.min(Math.max(x, PET_HALF_W), window.innerWidth - PET_HALF_W);
+const clampCarriedY = (y: number, air = 0) => Math.min(Math.max(y, PET_H + air), window.innerHeight);
 const home = {
-  x: clampX(game.place?.x ?? window.innerWidth / 2),
-  y: clampY(game.place?.y ?? window.innerHeight),
+  x: clampX(game.place?.x ?? (leftX() + rightX()) / 2),
+  y: clampY(game.place?.y ?? floorY()),
 };
 const petState = {
   state: "idle" as StateId,
@@ -75,10 +80,9 @@ function setState(state: StateId, holdSec = randBetween(B.decideEverySec)) {
   if (state === "walk") {
     // Wander the whole bottom edge by default; once placed by the user, stay near that spot.
     const m = B.edgeMarginPx + PET_HALF_W;
-    const lo = game.place ? Math.max(Math.min(m, home.x), home.x - B.wanderRadiusPx) : m;
-    const hi = game.place
-      ? Math.min(Math.max(window.innerWidth - m, home.x), home.x + B.wanderRadiusPx)
-      : window.innerWidth - m;
+    const left = leftX() + m, right = rightX() - m;
+    const lo = game.place ? Math.max(Math.min(left, home.x), home.x - B.wanderRadiusPx) : left;
+    const hi = game.place ? Math.min(Math.max(right, home.x), home.x + B.wanderRadiusPx) : right;
     petState.targetX = lo + Math.random() * Math.max(0, hi - lo);
     petState.facing = petState.targetX >= petState.x ? 1 : -1;
   }
@@ -217,7 +221,7 @@ function stepAir(dt: number) {
       petState.air = 0; // thrown hard enough: a little bounce before it lands
       kickSquash(petState.fallSpeed);
       petState.fallSpeed *= -TH.bounce;
-    } else if (petState.air <= 0) {
+    } else if (petState.air <= 0 && petState.fallSpeed >= 0) { // still rising from below the floor (out of the Dock): not yet
       if (petState.fling) kickSquash(petState.fallSpeed);
       petState.air = petState.fallSpeed = 0;
       const land = petState.onLand;
@@ -281,8 +285,8 @@ function stepFling(dt: number): boolean {
 function returnFromOffscreen() {
   const m = TH.returnMarginPx + PET_HALF_W;
   const drop = PB.dropHeightPx;
-  const x = Math.min(Math.max(petState.x, m), window.innerWidth - m);
-  const y = Math.min(Math.max(petState.groundY, PET_H + drop + FOOT_PAD + PB.edgeMarginPx), window.innerHeight);
+  const x = Math.min(Math.max(petState.x, leftX() + m), rightX() - m);
+  const y = Math.min(Math.max(petState.groundY, PET_H + drop + FOOT_PAD + PB.edgeMarginPx), floorY());
   petState.onLand = null;
   petState.x = petState.targetX = x;
   swing.lastX = x; // teleport, not motion
@@ -351,9 +355,9 @@ function randomSpotNear(x: number, y: number) {
     const a = Math.random() * Math.PI * 2;
     const d = PB.minDistPx + Math.random() * (PB.maxDistPx - PB.minDistPx);
     const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d * 0.6;
-    if (px > m && px < window.innerWidth - m && py > PET_H + m && py < window.innerHeight - m / 2) return { x: px, y: py };
+    if (px > leftX() + m && px < rightX() - m && py > PET_H + m && py < floorY() - m / 2) return { x: px, y: py };
   }
-  return { x: Math.min(Math.max(x + PB.minDistPx, m), window.innerWidth - m), y: Math.min(y, window.innerHeight - m / 2) };
+  return { x: Math.min(Math.max(x + PB.minDistPx, leftX() + m), rightX() - m), y: Math.min(y, floorY() - m / 2) };
 }
 
 function openPortal(x: number, y: number): Portal {
@@ -521,6 +525,7 @@ function stepToss(dt: number): boolean {
       setState("catch", TB.catchHoldSec);
       say([pick(T.tossCatch as string[])]);
       feedToken(game); // a caught token is a snack: hunger (and the rest a bit) goes up
+      showNeedsGain();
       emit("pet");
       saveGame(game, Date.now());
       updateTray();
@@ -552,9 +557,9 @@ function stepTransit(dt: number) {
       // fully swallowed: close this portal, open another somewhere on screen above a new ground spot
       via.opening = false;
       const m = PB.edgeMarginPx + PET_HALF_W;
-      const gx = m + Math.random() * (window.innerWidth - 2 * m);
+      const gx = leftX() + m + Math.random() * Math.max(0, rightX() - leftX() - 2 * m);
       const minY = PET_H + PB.dropHeightPx + FOOT_PAD + m;
-      const gy = minY + Math.random() * Math.max(0, window.innerHeight - minY);
+      const gy = minY + Math.random() * Math.max(0, floorY() - minY);
       petState.x = petState.targetX = gx;
       swing.lastX = gx; // teleport, not motion: don't let it kick the swing
       petState.groundY = gy;
@@ -622,7 +627,7 @@ function dropIn(delaySec: number, drop = PB.dropHeightPx, x = home.x, groundY = 
 async function playIntro() {
   document.querySelector(".intro")?.remove(); // replaying mid-intro: start over
   const intro = await startIntro();
-  const ground = clampY(window.innerHeight); // always lands on the bottom edge
+  const ground = floorY(); // always lands on the floor
   dropIn(intro.portalInSec, Math.max(PB.dropHeightPx, ground - FOOT_PAD - intro.portalY), intro.portalX, ground);
 }
 if (loaded.fresh || import.meta.env.VITE_PET_INTRO === "1") await playIntro();
@@ -684,13 +689,47 @@ function drawParticles(c: CanvasRenderingContext2D) {
   }
 }
 
-// ---- stats panel: fades + slides in on hover, out otherwise ----------------------------
+// ---- stats panel: fades + slides in on hover (or briefly after a feed), out otherwise ------
 const hud = { value: 0 };
+let hudPeekUntil = 0; // performance.now() ms: show the panel without hover, so a feed's bars can be seen filling
 function stepHud(dt: number): boolean {
-  const target = hovered && !drag && !menu && !transit && !petState.air && !petState.fling ? 1 : 0;
+  const target = (hovered || performance.now() < hudPeekUntil) && !drag && !menu && !transit && !petState.air && !petState.fling ? 1 : 0;
   const step = dt / B.hudFadeSec;
   hud.value = target > hud.value ? Math.min(1, hud.value + step) : Math.max(0, hud.value - step);
   return hud.value !== target;
+}
+
+// ---- need bars: they spring to the real value (overshoot, settle) instead of jumping ------------
+const NB = B.needBars;
+const bars: Record<string, { value: number; velocity: number; delay: number }> = Object.fromEntries(
+  NEED_IDS.map((id) => [id, { value: game.needs[id], velocity: 0, delay: 0 }]),
+);
+const shownNeeds: Record<string, number> = Object.fromEntries(NEED_IDS.map((id) => [id, game.needs[id]]));
+
+/** Call after a feed raised the needs: peek the stats panel and fill the bars one after another. */
+function showNeedsGain() {
+  hudPeekUntil = performance.now() + NB.peekSec * 1000;
+  NEED_IDS.forEach((id, i) => (bars[id].delay = i * NB.staggerSec));
+}
+
+function stepNeedBars(dt: number): boolean {
+  // a feed's fill waits until the panel is fully in view, so it isn't spent while hidden
+  if (hud.value < 1 && performance.now() < hudPeekUntil) return true;
+  let moving = false;
+  for (const id of NEED_IDS) {
+    const b = bars[id], target = game.needs[id];
+    if (b.delay > 0) {
+      b.delay -= dt;
+      moving = true;
+    } else {
+      b.velocity += (-NB.stiffness * (b.value - target) - NB.damping * b.velocity) * dt;
+      b.value += b.velocity * dt;
+      if (Math.abs(b.value - target) < 1e-3 && Math.abs(b.velocity) < 1e-2) (b.value = target), (b.velocity = 0);
+      else moving = true;
+    }
+    shownNeeds[id] = b.value;
+  }
+  return moving;
 }
 
 // ---- render loop --------------------------------------------------------------
@@ -699,11 +738,12 @@ let lastFrame = performance.now();
 let lastDraw = 0;
 function renderLoop(t: number) {
   requestAnimationFrame(renderLoop);
+  if (overDock && !drag && !transit && !petState.fling && !petState.air && petState.fallSpeed === 0) setOverDock(false); // landed
   // Simulate the real time since the last frame (up to 0.5 s, e.g. after system sleep) in small
   // slices, so a throttled or janky frame rate never turns falls and springs into slow motion.
   const elapsed = Math.min((t - lastFrame) / 1000, 0.5);
   lastFrame = t;
-  let springing = false, hudMoving = false, portals = false, tossing = false, swinging = false, flinging = false, squashing = false;
+  let springing = false, hudMoving = false, barsMoving = false, portals = false, tossing = false, swinging = false, flinging = false, squashing = false;
   for (let left = elapsed; ; ) {
     const step = Math.min(left, 1 / 60);
     left -= step;
@@ -714,6 +754,7 @@ function renderLoop(t: number) {
     squashing = stepSquash(step);
     if (drag?.moved) followCursor(step);
     hudMoving = stepHud(step);
+    barsMoving = stepNeedBars(step);
     portals = stepPortals(step);
     tossing = stepToss(step);
     if (left <= 1e-6) break;
@@ -737,7 +778,7 @@ function renderLoop(t: number) {
       : true);
     uiDirty = !!menu || particles.length > 0;
   }
-  if (!springing && !hudMoving && !portals && !tossing && !swinging && !flinging && !squashing && !menu && !particles.length && !drag && !petState.air && t - lastDraw < 1000 / balance.renderFps) return;
+  if (!springing && !hudMoving && !barsMoving && !portals && !tossing && !swinging && !flinging && !squashing && !menu && !particles.length && !drag && !petState.air && t - lastDraw < 1000 / balance.renderFps) return;
   renderFrame(t, (t - lastDraw) / 1000);
   lastDraw = t;
 }
@@ -761,10 +802,11 @@ function renderFrame(t: number, dt: number) {
   canvas.style.visibility = transit?.phase === "gap" || isSnoozing() ? "hidden" : "visible"; // away: between portals / snoozing
   positionCanvas();
   draw(ctx, {
-    state: petState.state, facing: petState.facing, needs: game.needs, currency: game.currency, name: game.name,
+    state: petState.state, facing: petState.facing, needs: shownNeeds, needVelocity: Object.fromEntries(NEED_IDS.map((id) => [id, bars[id].velocity])), currency: game.currency, name: game.name,
     bubble: bubble?.lines ?? null, hud: hud.value, scale: spring.value, air: petState.air - canvasLift(), swing: swing.angle, squash: squash.value,
     // raised canvas: the real ground is below it, and the shadow is faint that high anyway
-    shadow: transit?.phase !== "enter" && canvasLift() === 0, ...portalView(),
+    // no shadow while hanging over the Dock: there's no floor under it there
+    shadow: transit?.phase !== "enter" && canvasLift() === 0 && petState.groundY <= floorY() + 0.5, ...portalView(),
     flash: flashAmount(),
     outfit: currentOutfit(),
     outlineColor: petOutline(),
@@ -772,9 +814,47 @@ function renderFrame(t: number, dt: number) {
 }
 
 // ---- click-through except over the pet --------------------------------------------
-const scale = await win.scaleFactor();
+let scale = await win.scaleFactor();
 let ignoring = true;
 let polling = false;
+
+// ---- the screen changed (display plugged in/out, resolution, scaling, Dock): the native side refits
+// the window, and everything sized or clamped to the old window follows ----
+let lastFloor = floorY();
+// Resize, Dock and screen-move notices can arrive together; handle them one at a time so each sees the
+// floor the previous one left (a half-updated floor would otherwise lose track of who stood on it).
+let screenQueue = Promise.resolve();
+const onScreenChange = () => (screenQueue = screenQueue.then(fitToScreen, fitToScreen));
+async function fitToScreen() {
+  await readInsets();
+  refitCanvases();
+  scale = await win.scaleFactor();
+  const wasFloor = lastFloor;
+  lastFloor = floorY();
+  // standing on the floor stays on the floor; anywhere else just gets pulled back on screen
+  const reground = (y: number) => (y >= wasFloor - 1 ? lastFloor : clampY(y));
+  home.x = clampX(home.x);
+  home.y = reground(home.y);
+  if (game.place && (game.place.x !== home.x || game.place.y !== home.y)) {
+    game.place = { ...home }; // so the next launch on this screen starts here too
+    saveGame(game, Date.now());
+  }
+  petState.x = clampX(petState.x);
+  petState.targetX = clampX(petState.targetX);
+  petState.groundY = reground(petState.groundY);
+  if (token && !token.flying) {
+    const m = 40;
+    token.home = { x: Math.min(Math.max(token.home.x, leftX() + m), rightX() - m), y: Math.min(Math.max(token.home.y, m), floorY() - m) };
+    token.pos = { ...token.home };
+  }
+  if (pickerOpen()) closePicker();
+  keepPanelsOnScreen();
+  fxDirty = uiDirty = true;
+  lastDraw = 0; // redraw the pet right away
+}
+window.addEventListener("resize", () => void onScreenChange());
+void listen("screen-changed", () => void onScreenChange()); // the Dock moved or resized
+void win.onScaleChanged(() => void onScreenChange());
 
 function overPet(clientX: number, clientY: number) {
   if (isSnoozing() || transit) return false;
@@ -814,6 +894,27 @@ function grabOffset(scale: number, air: number) {
   };
 }
 
+// ---- the Dock: a carried pet may hang over it (the window goes above the Dock meanwhile), and when
+// let go there it hops up out of it onto the floor, which is the Dock's top edge ----
+let overDock = false;
+function setOverDock(on: boolean) {
+  if (on === overDock) return;
+  overDock = on;
+  void invoke("set_over_dock", { on });
+}
+
+/** Let go below the floor (over the Dock): same spot on screen, measured from the floor, plus a hop. */
+function hopOutOfDock() {
+  const below = petState.groundY - floorY();
+  if (below <= 0) return;
+  petState.groundY -= below;
+  petState.air -= below;
+  if (petState.air < B.dockHopPx) {
+    const rise = Math.sqrt(2 * B.gravityPxPerSec2 * (B.dockHopPx - petState.air)); // peaks dockHopPx above the floor
+    petState.fallSpeed = Math.min(petState.fallSpeed, -rise);
+  }
+}
+
 /**
  * Hang the pet from the cursor by the theme's grab point, wherever it was grabbed:
  * the grab offset eases to that point (grabSnapPerSec), then stays locked.
@@ -824,8 +925,8 @@ function followCursor(dt: number) {
   const k = 1 - Math.exp(-dt * B.grabSnapPerSec);
   drag.dx += (targetDx - drag.dx) * k;
   drag.dy += (targetDy - drag.dy) * k;
-  const freeX = clampX(drag.cx + drag.dx);
-  const freeY = clampY(drag.cy + drag.dy, petState.air);
+  const freeX = clampCarriedX(drag.cx + drag.dx);
+  const freeY = clampCarriedY(drag.cy + drag.dy, petState.air);
   // Cursor near a drop mark: ease the pet so it hangs right over that portal (at that notch's height).
   let best: SnapTarget | null = null;
   let bestD: number = PB.snapRadiusPx;
@@ -940,7 +1041,8 @@ window.addEventListener("mousemove", (e) => {
     const spot = randomSpotNear(petState.x, petState.groundY);
     entry = openPortal(spot.x, spot.y);
     // the hole sits just below the screen edge: only its beam rises into view
-    snoozer = openPortal(window.innerWidth - SN.paddingRightPx, window.innerHeight + SN.belowScreenPx);
+    snoozer = openPortal(rightX() - SN.paddingRightPx, window.innerHeight + SN.belowScreenPx);
+    setOverDock(true); // carried: may hang over the Dock
   }
   drag.moved = true;
   drag.cx = e.clientX;
@@ -992,6 +1094,7 @@ window.addEventListener("mouseup", (e) => {
     // thrown: it keeps a bit of the swing, hops up if flung upward, and settles wherever it skids to
     petState.fling = { vx: clampAbs(v.x * TH.carry, TH.maxSpeed) };
     petState.fallSpeed = Math.max(-TH.maxUpSpeed, Math.min(TH.maxSpeed, v.y * TH.carry));
+    hopOutOfDock();
     // a thrown pet lands a bit below where it was let go (harder throw = lower), as if there were a floor
     // in front of it; lifting it by the same amount keeps it in place, so only the shadow moves down
     const [lo, hi] = TH.landLowerPx;
@@ -1002,7 +1105,10 @@ window.addEventListener("mouseup", (e) => {
     // no longer held: drop the pick-up pop and the held outline right away, fly in the open-mouthed pose
     setState("leap", Infinity);
     kickSpring(1, 0);
-  } else if (wasDrag) settleAt(petState.x, petState.groundY); // the shadow marks where it will land
+  } else if (wasDrag) {
+    hopOutOfDock();
+    settleAt(petState.x, petState.groundY); // the shadow marks where it will land
+  }
   // Let go: it falls to its shadow, then lands (and reacts, if this was a tap).
   const thrown = petState.fling !== null;
   petState.onLand = () => {
@@ -1043,7 +1149,9 @@ function updateTray() {
     wakeEnabled: isSnoozing(),
     update: updateChecking ? T.updateChecking : fmt(T.updateAction, { version: appVersion }),
     updateEnabled: !updateChecking,
+    restart: T.restartAction,
     quit: T.quitAction,
+    screen: T.screenMenu ?? "Show on Screen",
   });
 }
 updateTray();
@@ -1051,6 +1159,7 @@ updateTray();
 /** Feed & pamper: from the tray menu or the pie menu. */
 function feedPet() {
   if (refill(game)) {
+    showNeedsGain();
     setState("happy", B.happyDurationSec);
     say([T.refilled]);
     saveGame(game, Date.now());
@@ -1077,6 +1186,20 @@ await listen("tray-wake", () => {
   updateTray();
 });
 
+// Picked another screen in the tray: the overlay moved there; once it has re-laid itself out,
+// the pet arrives through a portal (unless it's snoozing, carried, or already between portals).
+await listen("screen-moved", () => {
+  requestAnimationFrame(() => requestAnimationFrame(async () => {
+    await onScreenChange(); // same-size screens don't fire a resize
+    if (!isSnoozing() && !transit && !drag) dropIn(0);
+  }));
+});
+
+await listen("tray-restart", async () => {
+  await saveGame(game, Date.now());
+  await invoke("restart_app");
+});
+
 await listen("tray-quit", async () => {
   await saveGame(game, Date.now());
   await invoke("quit_app");
@@ -1096,6 +1219,11 @@ if (import.meta.env.DEV) {
     if (payload === "coins") {
       game.currency += 100; // shop testing
       saveGame(game, Date.now());
+      return updateTray();
+    }
+    if (payload === "hungry") {
+      for (const id of NEED_IDS) game.needs[id] = 0.15 + Math.random() * 0.3; // something to refill
+      game.currency += balance.refill.cost;
       return updateTray();
     }
     if (payload === "away") {

@@ -1,5 +1,6 @@
 // Token toss minigame: a token appears somewhere on screen; pull it back like a slingshot and
 // let go to launch it. If its arc passes near (or a bit above) the pet, the pet leaps to catch it.
+import { floorY, leftX, rightX } from "./screen";
 import { balance, drawLogo, theme } from "./config";
 
 const TB = balance.toss;
@@ -32,11 +33,12 @@ export function newToken(at: Vec): Token {
 /** Random spot on screen, at least spawnMinDistPx away from the pet. */
 export function spawnSpot(pet: Vec): Vec {
   const m = TB.spawnMarginPx;
+  const left = leftX() + m, right = rightX() - m, bottom = floorY() - m; // never over the Dock
   for (let i = 0; i < 40; i++) {
-    const p = { x: m + Math.random() * (window.innerWidth - 2 * m), y: m + Math.random() * (window.innerHeight - 2 * m) };
+    const p = { x: left + Math.random() * (right - left), y: m + Math.random() * (bottom - m) };
     if (Math.hypot(p.x - pet.x, p.y - pet.y) >= TB.spawnMinDistPx) return p;
   }
-  return { x: pet.x < window.innerWidth / 2 ? window.innerWidth - m : m, y: window.innerHeight / 2 };
+  return { x: pet.x < (left + right) / 2 ? right : left, y: bottom / 2 };
 }
 
 /**

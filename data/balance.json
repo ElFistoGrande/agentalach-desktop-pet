@@ -58,6 +58,7 @@
     "grabSnapPerSec": 25,
     "liftHeightPx": 36,
     "liftRisePerSec": 18,
+    "dockHopPx": 28,
     "gravityPxPerSec2": 9000,
     "swing": {
       "gain": 0.0011,
@@ -67,6 +68,12 @@
       "smoothPerSec": 20
     },
     "hudFadeSec": 0.18,
+    "needBars": {
+      "stiffness": 160,
+      "damping": 10,
+      "staggerSec": 0.09,
+      "peekSec": 2.6
+    },
     "throw": {
       "sampleMs": 80,
       "stillMs": 60,
