@@ -35,6 +35,30 @@ struct Tray {
     quit: MenuItem<Wry>,
 }
 
+#[cfg(windows)]
+mod windows_shell;
+
+#[cfg(windows)]
+#[tauri::command]
+fn list_apps() -> Vec<serde_json::Value> {
+    windows_shell::apps().into_iter().map(|path| serde_json::json!({
+        "name": path.file_stem().unwrap_or_default().to_string_lossy(),
+        "path": path
+    })).collect()
+}
+
+#[cfg(windows)]
+#[tauri::command]
+fn app_icons(paths: Vec<String>) -> Vec<String> {
+    vec![String::new(); paths.len()]
+}
+
+#[cfg(windows)]
+#[tauri::command]
+fn run_shortcut(kind: String, target: Option<String>) -> Result<(), String> {
+    windows_shell::run(&kind, target.as_deref().unwrap_or_default())
+}
+
 fn save_path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -175,6 +199,7 @@ fn update_tray(
 
 /// Installed apps ({name, path}), sorted by name: the usual app folders plus one level of subfolders
 /// (Utilities, vendor folders like "Microsoft Office").
+#[cfg(not(windows))]
 #[tauri::command]
 fn list_apps() -> Vec<serde_json::Value> {
     let home = std::env::var("HOME").unwrap_or_default();
@@ -208,6 +233,7 @@ fn list_apps() -> Vec<serde_json::Value> {
 
 /// Finder icons for files/apps, as base64 PNGs (96 px; "" where it failed), in the same order.
 /// One JXA run draws them all, so a whole list costs one process (~10 ms per icon).
+#[cfg(not(windows))]
 #[tauri::command]
 async fn app_icons(paths: Vec<String>) -> Result<Vec<String>, String> {
     const SCRIPT: &str = r#"
@@ -275,6 +301,7 @@ fn lock_screen() -> Result<(), String> {
 
 /// Run a pie-menu shortcut. kind: "app" (target = .app path), "url" (http/https only), "lock",
 /// "screenshot" (pick an area, copied to the clipboard, like Ctrl-Shift-Cmd-4).
+#[cfg(not(windows))]
 #[tauri::command]
 fn run_shortcut(kind: String, target: Option<String>) -> Result<(), String> {
     let target = target.unwrap_or_default();
@@ -373,7 +400,9 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
     if let Some(dev) = &dev {
         items.push(dev);
     }
-    items.extend([&sep2 as &dyn IsMenuItem<Wry>, &update]);
+    items.push(&sep2);
+    #[cfg(not(windows))]
+    items.push(&update);
     items.extend([&restart as &dyn IsMenuItem<Wry>, &quit]);
     let menu = Menu::with_items(app, &items)?;
 
@@ -597,7 +626,14 @@ fn fit_to_screen(app: &AppHandle, win: &WebviewWindow) -> tauri::Result<()> {
     // read at the window's current scale instead, which is wrong when moving between 1x and 2x screens.
     let k = m.scale_factor();
     let logical = |px: i32| f64::from(px) / k;
+    #[cfg(windows)]
+    {
+        win.set_position(tauri::PhysicalPosition::new(pos.x, top))?;
+        win.set_size(tauri::PhysicalSize::new(size.width, (bottom - top).max(1) as u32))?;
+    }
+    #[cfg(not(windows))]
     win.set_position(LogicalPosition::new(logical(pos.x), logical(top)))?;
+    #[cfg(not(windows))]
     win.set_size(LogicalSize::new(logical(size.width as i32), logical((bottom - top).max(1))))?;
 
     let inset = |px: i32| logical(px.max(0));
@@ -764,6 +800,7 @@ pub fn run() {
             });
             app.manage(DockInsets(Mutex::new(serde_json::json!({ "left": 0, "right": 0, "bottom": 0 }))));
             fit_to_screen(app.handle(), &win)?;
+            #[cfg(target_os = "macos")]
             win.set_visible_on_all_workspaces(true)?;
             win.set_ignore_cursor_events(true)?;
             win.show()?;

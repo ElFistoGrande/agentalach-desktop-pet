@@ -3,7 +3,13 @@
 A tiny idle pet that lives at the bottom of your macOS screen in a transparent,
 always-on-top, click-through overlay. Tauri v2 + vanilla TypeScript.
 
-## Install
+## Windows
+
+Download the **Agentalach-Windows-x64** artifact from a successful **Windows installer** run in GitHub Actions. Extract the ZIP and run the setup executable. The pet starts in the notification area. Right-click the pet for its action menu. Use Alt-click to edit shortcuts. App shortcuts come from the user and system Start menus. Windows saves live under `%APPDATA%\\dev.local.desktop-pet`. Install a newer build by running its installer again.
+
+To build locally, install Node.js 24, stable Rust with the MSVC toolchain, Microsoft C++ Build Tools with the Desktop development with C++ workload, and WebView2 Runtime. Run `npm ci` and `npm run tauri build` from the repository root. The installer is written to `src-tauri/target/release/bundle/nsis/`.
+
+## Install on macOS
 
 In Terminal:
 

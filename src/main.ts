@@ -884,7 +884,8 @@ function renderFrame(t: number, dt: number) {
 // cursor at the primary screen's, the window at its own screen's. With a 1x and a 2x screen they only
 // agree while the pet is on the primary one, so turn each back into points with its own scale.
 let scale = await win.scaleFactor();
-const primaryScale = async () => (await primaryMonitor().catch(() => null))?.scaleFactor ?? scale;
+const windowsHost = navigator.userAgent.includes("Windows NT");
+const primaryScale = async () => windowsHost ? scale : (await primaryMonitor().catch(() => null))?.scaleFactor ?? scale;
 let cursorScale = await primaryScale();
 let ignoring = true;
 let polling = false;
@@ -1394,7 +1395,7 @@ startHotkeys({
 });
 
 // New versions install themselves, but only restart while nobody is playing with the pet.
-startUpdates(
+if (!windowsHost) startUpdates(
   () => !!(drag || transit || menu || token || aim || leap || boardBusy() || shopOpen() || pickerOpen()),
   () => saveGame(game, Date.now()),
 );

@@ -1,0 +1,27 @@
+name: Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows-desktop-port]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib
+      - run: npm run tauri build -- --bundles nsis
+        env:
+          PET_SAVE_KEY: ${{ secrets.PET_SAVE_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Agentalach-Windows-x64
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
