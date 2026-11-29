@@ -1,44 +1,25 @@
-# Desktop Pet (MVP)
+# Agentalach for Windows
 
-A tiny idle pet that lives at the bottom of your macOS screen in a transparent,
-always-on-top, click-through overlay. Tauri v2 + vanilla TypeScript.
+Agentalach is a desktop pet that lives above the Windows taskbar. Click to pet it, drag to move it, or right-click to open the action menu. The rest of the transparent overlay passes clicks through to the apps underneath.
 
-## Windows
+## Install or update
 
-Download the **Agentalach-Windows-x64** artifact from a successful **Windows installer** run in GitHub Actions. Extract the ZIP and run the setup executable. The pet starts in the notification area. Right-click the pet for its action menu. Use Alt-click to edit shortcuts. App shortcuts come from the user and system Start menus. Windows saves live under `%APPDATA%\\dev.local.desktop-pet`. Install a newer build by running its installer again.
+[Download the latest Windows x64 ZIP](https://github.com/ElFistoGrande/agentalach-desktop-pet/releases/latest/download/Agentalach-Windows-x64.zip). Quit any running copy from its notification-area icon, extract the ZIP, and run the setup executable. Launch **Agentalach** from the Start menu. Your pet’s progress is stored in `%APPDATA%\dev.local.desktop-pet`.
 
-To build locally, install Node.js 24, stable Rust with the MSVC toolchain, Microsoft C++ Build Tools with the Desktop development with C++ workload, and WebView2 Runtime. Run `npm ci` and `npm run tauri build` from the repository root. The installer is written to `src-tauri/target/release/bundle/nsis/`.
+## Develop on Windows
 
-## Install on macOS
+Install Node.js 24, stable Rust with the MSVC toolchain, Microsoft C++ Build Tools with the **Desktop development with C++** workload, and the WebView2 Runtime. From the repository root, run:
 
-In Terminal:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/IBLabs/agentalach-desktop-pet/main/install.sh | bash
-```
-
-It downloads the latest release, puts **Desktop Pet** in Applications (replacing an older copy and
-quitting it if it's running), clears macOS's download quarantine so the un-notarized app opens, and
-launches it. Run it again any time to reinstall.
-
-Or by hand: download the `.dmg` from the [latest release](https://github.com/IBLabs/agentalach-desktop-pet/releases/latest),
-open it and drag **Desktop Pet** into Applications. The app isn't notarized by Apple yet, so on first
-launch macOS will block it: open **System Settings → Privacy & Security** and click **Open Anyway**
-(or run `xattr -dr com.apple.quarantine "/Applications/Desktop Pet.app"`). You only do this once.
-
-After that the pet **updates itself**: it checks for a new release shortly after launch and every
-few hours (`updates` in `balance.json`), downloads it in the background, and restarts into it the
-next time you're not interacting with it. Your save is kept. To update right away, use
-**Check for Updates…** in the menu bar icon's menu (it also shows the installed version).
-
-## Develop
-
-```sh
-npm install
+```powershell
+npm ci
 npm run tauri dev
 ```
 
-The pet lives in the menu bar (no Dock icon). Click the pet to pet it. Drag it to
+To build the installer, run `npm run tauri build`. The setup executable is written to `src-tauri/target/release/bundle/nsis/`.
+
+## Playing
+
+Drag it to
 move it somewhere out of the way: it stays there (saved) and only wanders
 `wanderRadiusPx` around that spot.
 Let go while still moving and you throw it: it flies on, lands a bit lower than where you let go
@@ -52,8 +33,7 @@ words: `renameAction` / `renamed`), or quit.
 
 With more than one display connected, the tray menu gets a "Show on Screen" submenu: the pet lives on
 one screen at a time (the main one by default; the choice is kept in `screen.txt` next to the save).
-The overlay covers the screen below the menu bar, Dock included, but the pet stands on top of the
-Dock (and inside a side Dock's edge). You can carry it over the Dock; let go there and it hops out.
+The pet uses the selected monitor’s work area to stand above the Windows taskbar.
 
 ## Folder layout
 
@@ -86,7 +66,7 @@ Every visible word, color and animation comes from the theme.
   `need_b` → `sleep`). Otherwise it picks by `contentWeights`.
 - **Click-through:** the window ignores the mouse until the cursor is over the
   pet (checked every 50 ms), then it accepts clicks.
-- **Save:** `~/Library/Application Support/dev.local.desktop-pet/save.json`.
+- **Save:** `%APPDATA%\dev.local.desktop-pet\save.json`.
   Dev builds (`npm run tauri dev`) use `save-dev.json` in the same folder instead, so you can
   run the dev pet next to the installed one without them overwriting each other's save.
   The game autosaves and also saves on refill and quit. To change the save format,
@@ -119,25 +99,19 @@ coins and re-sign. This stops casual edits, not determined cheaters.
 ## Pie menu
 
 Hold right-click on the pet: 7 slots fan out around it. Move onto a slot and release to pick it;
-releasing on an empty (dashed) slot does nothing. Or just right-click (two-finger tap / ctrl-click on a
-trackpad) without moving: the menu stays open, click a slot to pick it, anywhere else or Esc to close. Slot actions are generic IDs in
+releasing on an empty (dashed) slot does nothing. Or just right-click without moving: the menu stays open, click a slot to pick it, anywhere else or Esc to close. Slot actions are generic IDs in
 `balance.json` (`menu.items`: `"toss"` in slot 1, `"board"` in slot 2, `"refill"` (feed & pamper, same as the tray item) in slot 3, `"feed"` (read the whole הפשקביל) in slot 4, `"shop"` in slot 5, `"shortcut:0"` / `"shortcut:1"` in slots 6–7); colors are `menu` in the theme.
 
 ### Shortcuts
 
-The last two slots are the player's own shortcuts. An empty one (dashed, with a +) opens a picker: lock
-the screen, an area screenshot copied to the clipboard (like ⌃⇧⌘4), a website (http/https only), or any
-installed app (one searchable list: the Mac shortcuts first, then the apps with their real icons). After that the slot runs it; ⌥-click (or release with ⌥
-held) to change or remove it. They live in the save (`shortcuts`); the work is done by `run_shortcut`
-in `lib.rs` (lock uses `SACLockScreenImmediate`, so no Accessibility permission is needed). The first
-screenshot asks for Screen Recording permission. Words: `text.shortcuts`.
+Use the last two slots to lock Windows, capture a screen region, open a website, or launch an app from the Start menu. Select an empty slot to set it up. Alt-click an assigned slot to change or remove it. The native handlers live in `src-tauri/src/windows_shell.rs`.
 
 ### Keyboard shortcuts
 
-Any pie-menu item can get a system-wide hotkey (works while another app is in front): ⌥-click the slot.
+Any pie-menu item can get a system-wide hotkey (works while another app is in front): Alt-click the slot.
 For a shortcut slot the picker has a "Keyboard shortcut" box; for the pet's own items (toss, board, shop,
-…) a small panel opens with just that box. Click it and press the combo (it needs ⌘, ⌃ or ⌥, or an
-F-key); ⌫ or Clear removes it. A combo another slot had moves to this one; one another app owns is
+…) a small panel opens with just that box. Click it and press the combo (it needs Win, Ctrl or Alt, or an
+F-key); Backspace or Clear removes it. A combo another slot had moves to this one; one another app owns is
 refused. The menu label shows the combo. Pet actions are skipped while the pet is snoozing or between
 portals; launch/lock/screenshot shortcuts always run. Saved as `hotkeys` (action id → accelerator, save
 v8); registered with `tauri-plugin-global-shortcut` (`hotkeys.ts`). Words: `text.hotkeys`.
@@ -182,8 +156,9 @@ their author.
 
 The board lives in `server/`, a Cloudflare Worker + D1 (SQLite):
 
-```sh
-cd server && npm install
+```powershell
+cd server
+npm ci
 npx wrangler login
 npx wrangler d1 create hapashkevil-board   # paste the database_id into wrangler.toml
 npm run db:remote                          # create the tables
@@ -194,15 +169,13 @@ npm run deploy                             # prints https://hapashkevil-board.<y
 Put that URL in `board.endpoint` in `data/balance.json` and ship a release. The server trims posts to
 120 characters (names 20), strips control/bidi-override characters, and allows one post per IP per
 minute (`[vars]` in `wrangler.toml`). Take a post down with
-`curl -X DELETE <url>/posts/<id> -H "Authorization: Bearer <ADMIN_TOKEN>"`.
+`curl.exe -X DELETE <url>/posts/<id> -H "Authorization: Bearer <ADMIN_TOKEN>"`.
 
 An existing database gets new columns/tables from `server/migrations/` (once each, before deploying
 the worker that needs them): `npm run migrate:remote` adds upvotes (`0001_votes.sql`). Deploy the
 worker before releasing a pet that uses it.
 
-Local testing: `cd server && npm run db:local && npm run dev`, then run the pet with
-`VITE_BOARD_URL=http://localhost:8787 npm run tauri dev`. A `server/.dev.vars` file (git-ignored) can
-override `[vars]` locally, e.g. `POST_COOLDOWN_SEC=0` to post many test headlines.
+For local board testing, run `npm run db:local` and `npm run dev` from the `server` folder. In a second PowerShell window at the repository root, set `$env:VITE_BOARD_URL = 'http://localhost:8787'` and run `npm run tauri dev`. A git-ignored `server/.dev.vars` can override worker settings during development.
 
 ## Snooze portal
 
@@ -240,8 +213,9 @@ labels: `snoozePortal` and `text.snoozeNotches` in the theme.
      Keep the placeholder names.
 3. Run with the theme:
 
-   ```sh
-   PET_THEME=<your-theme> npm run tauri dev
+   ```powershell
+   $env:PET_THEME = 'your-theme'
+   npm run tauri dev
    ```
 
    You can also replace the contents of `themes/default`. No code changes are needed.
@@ -250,18 +224,15 @@ To rebalance the game, edit `data/balance.json`.
 
 ## Releasing a new version
 
-1. Bump `version` in `src-tauri/tauri.conf.json` (and `package.json` / `Cargo.toml` to match).
-2. Commit, then `git tag v0.2.0 && git push --follow-tags`.
+1. Update the version in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, and `src-tauri/tauri.conf.json`.
+2. Push the release commit to `main`. The **Windows installer** workflow tests the native code, builds the x64 installer, installs it, and checks that the pet launches and writes a signed save.
+3. Tag the tested commit and attach its **Agentalach-Windows-x64.zip** workflow artifact to the corresponding GitHub Release. Keep that asset name so the installation link above continues to work.
 
-The `release` GitHub Action builds a universal (Apple Silicon + Intel) app, signs the update with the
-updater key (`TAURI_SIGNING_PRIVATE_KEY` repo secret; the public half is `plugins.updater.pubkey`
-in `tauri.conf.json`) and publishes the release plus `latest.json`, which installed pets poll.
-If the save format changed, add a migration in `src/save.ts`, as old saves will be upgraded on launch.
-Never lose the private key: without it, installed copies can't verify new updates.
+If the save format changes, add a migration in `src/save.ts`.
 
 ## Dev notes
 
-- `PET_DEV_POPUP_MENU=1 npm run tauri dev` opens the tray menu automatically
+- Setting `$env:PET_DEV_POPUP_MENU = '1'` before `npm run tauri dev` opens the tray menu automatically
   4 seconds after launch, so you can screenshot it without clicking.
 - Dev menu → "Start Over on Next Launch" (a checkmark) arms a reset: nothing happens now, but the next
   launch moves `save-dev.json` aside to `save-dev-before-start-over-<time>.json` and starts as a very

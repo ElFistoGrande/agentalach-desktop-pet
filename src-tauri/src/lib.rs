@@ -789,7 +789,6 @@ fn watch_displays(app: AppHandle, win: WebviewWindow) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -797,8 +796,6 @@ pub fn run() {
 
             apply_start_over(app.handle()); // before the page loads the save
             let win = app.get_webview_window("main").expect("main window");
-            #[cfg(windows)]
-            win.set_title("Agentalach")?;
             let chosen = screen_file(app.handle()).and_then(|p| fs::read_to_string(p).ok());
             app.manage(Screens {
                 submenu: Submenu::with_id(app, "screens", "Show on Screen", true)?,
