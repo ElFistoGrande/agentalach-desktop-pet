@@ -119,6 +119,36 @@ else if (!loaded.fresh) {
 }
 setState(chooseState(game));
 
+// ---- music: while something plays, the pet now and then puts on headphones and bobs along ----------
+// (the system only says whether any sound is playing, so a video or a call counts too)
+const MU = balance.music;
+let soundSince = 0; // Date.now() ms when sound started playing, 0 = quiet
+let nextListenAt = 0;
+const musicOn = () => soundSince > 0 && Date.now() - soundSince >= MU.minPlayingSec * 1000;
+setInterval(async () => {
+  const playing = await invoke<boolean>("audio_playing").catch(() => false);
+  soundSince = !playing ? 0 : soundSince || Date.now();
+}, MU.pollSec * 1000);
+
+/** Next behavior: maybe listen to the music (unless a need is really low), otherwise what the needs ask for. */
+function decide() {
+  const neglected = NEED_IDS.some((id) => game.needs[id] < MU.unlessNeedBelow);
+  if (!neglected && musicOn() && Date.now() >= nextListenAt && Math.random() < MU.chance) {
+    const sec = randBetween(MU.listenSec);
+    nextListenAt = Date.now() + (sec + randBetween(MU.cooldownSec)) * 1000;
+    return setState("listen", sec);
+  }
+  setState(chooseState(game));
+}
+
+let nextNoteAt = 0, noteFlip = false;
+/** Notes float up from a listening pet. */
+function stepNotes(here: boolean) {
+  if (petState.state !== "listen" || !here || performance.now() < nextNoteAt) return;
+  nextNoteAt = performance.now() + MU.noteEverySec * 1000;
+  emit((noteFlip = !noteFlip) ? "note" : "note2");
+}
+
 // ---- logic tick ---------------------------------------------------------------
 let lastSave = Date.now();
 
@@ -127,7 +157,8 @@ function logicTick() {
   advance(game, (now - lastTick) / 1000); // real elapsed time, so system sleep is covered too
   lastTick = now;
   if (isSnoozing() && now >= game.snoozeUntil) wakeUp();
-  if (!drag && !transit && !leap && !isSnoozing() && !petState.air && !petState.fling && now >= petState.nextDecision) setState(chooseState(game));
+  if (!drag && !transit && !leap && !isSnoozing() && !petState.air && !petState.fling && now >= petState.nextDecision) decide();
+  if (petState.state === "listen" && !soundSince) setState("idle"); // the music stopped
   updateTray();
   if (now - lastSave > balance.save.autosaveSec * 1000) {
     lastSave = now;
@@ -834,6 +865,7 @@ function renderLoop(t: number) {
   stepShortcuts(petState.x, headY);
   if (menu && !stepMenu(menu, dt)) menu = null;
   drawFx(portals || tossing);
+  stepNotes(petHere);
   stepParticles(dt);
   if (menu || particles.length || uiDirty) {
     uiCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);

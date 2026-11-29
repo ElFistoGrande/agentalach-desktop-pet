@@ -292,6 +292,49 @@ fn run_shortcut(kind: String, target: Option<String>) -> Result<(), String> {
     spawned.map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Is any app sending sound to the default output device right now? (CoreAudio's "running somewhere":
+/// no permission needed, but it can't tell music from a video or a call.)
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn audio_playing() -> bool {
+    use std::ffi::c_void;
+    #[repr(C)]
+    struct Address {
+        selector: u32,
+        scope: u32,
+        element: u32,
+    }
+    #[link(name = "CoreAudio", kind = "framework")]
+    extern "C" {
+        fn AudioObjectGetPropertyData(
+            object: u32, address: *const Address, qualifier_size: u32, qualifier: *const c_void,
+            size: *mut u32, data: *mut c_void,
+        ) -> i32;
+    }
+    const fn code(s: &[u8; 4]) -> u32 {
+        u32::from_be_bytes(*s)
+    }
+    const SYSTEM_OBJECT: u32 = 1;
+    let get = |object: u32, selector: u32| -> Option<u32> {
+        let address = Address { selector, scope: code(b"glob"), element: 0 };
+        let (mut value, mut size) = (0u32, 4u32);
+        let status = unsafe {
+            AudioObjectGetPropertyData(object, &address, 0, std::ptr::null(), &mut size, &mut value as *mut u32 as *mut c_void)
+        };
+        (status == 0).then_some(value)
+    };
+    get(SYSTEM_OBJECT, code(b"dOut")) // default output device
+        .filter(|&device| device != 0)
+        .and_then(|device| get(device, code(b"gone"))) // is running somewhere
+        .is_some_and(|running| running != 0)
+}
+
+#[cfg(not(target_os = "macos"))]
+#[tauri::command]
+fn audio_playing() -> bool {
+    false
+}
+
 #[tauri::command]
 fn quit_app(app: AppHandle) {
     app.exit(0);
@@ -787,7 +830,8 @@ pub fn run() {
             dock_insets,
             set_over_dock,
             restart_app,
-            quit_app
+            quit_app,
+            audio_playing
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

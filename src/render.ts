@@ -231,7 +231,7 @@ export function draw(ctx: CanvasRenderingContext2D, v: View, timeSec: number) {
     ctx.ellipse(m.x, m.y, m.rx, m.ry, 0, 0, Math.PI * 2);
     ctx.clip();
   }
-  const drawPet = (ctx: CanvasRenderingContext2D) => drawBody(ctx, anim.body, f, v, cx, top, w, h, s, hang);
+  const drawPet = (ctx: CanvasRenderingContext2D) => drawBody(ctx, anim.body, f, v, cx, top, w, h, s, hang, anim.parts);
   const hoverLine = theme.pet.hoverOutline;
   if (v.flash > 0) {
     // warm light behind the pet, plus a matching outline
@@ -324,7 +324,7 @@ function shadeSkin(skin: string, animBody: string): string {
 
 function drawBody(
   ctx: CanvasRenderingContext2D, color: string, f: Frame, v: Pick<View, "facing" | "swing" | "outfit">,
-  cx: number, top: number, w: number, h: number, s: number, hang: boolean,
+  cx: number, top: number, w: number, h: number, s: number, hang: boolean, props: Part[] = [],
 ) {
   // body, face and parts share one transform: origin = bottom-center of the body
   ctx.save();
@@ -349,6 +349,7 @@ function drawBody(
   drawFace(ctx, f, at, s, v.facing * theme.pet.face.lookShift * s, o);
   for (const part of theme.pet.parts) if (!part.group || !o?.hide.includes(part.group)) drawPart(ctx, part, at, s, clip);
   for (const part of o?.parts ?? []) drawPart(ctx, part, at, s, clip);
+  for (const part of props) drawPart(ctx, part, at, s, clip);
   ctx.restore();
 }
 

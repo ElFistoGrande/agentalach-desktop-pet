@@ -159,7 +159,9 @@ newspaper slot (slot 2) opens a blank front page above the pet: type the headlin
 paper's price), charged only once the post is accepted; the send button dims when you can't afford it.
 This is enforced by the pet, not the server. Every pet polls the board (`board.pollSec`) and spins each
 new post in as a miniature front page of *הפשקביל* floating above the pet for `board.showSec`
-(hover to keep it up; the "סגירה" button closes it early and fills up as its time runs out). A pet that was away only shows the latest `board.maxBacklog`;
+(hover to keep it up; the "סגירה" button closes it early and fills up as its time runs out). Drag a paper
+off the pet to detach it: it stays where you drop it (no timer, visible while the pet is away) until
+you close it, and the next headline can pop up above the pet meanwhile. A pet that was away only shows the latest `board.maxBacklog`;
 a brand-new pet shows just the current headline. Posts under `board.breakingMin` old get a "מבזק" stamp.
 The stacked-papers slot opens the whole paper: a phone-shaped (`board.feedWidthPx` ×
 `board.feedAspect`) scrolling edition with every post on the board, newest first, loading older
@@ -167,7 +169,7 @@ issues `board.feedPage` at a time as you scroll. The composer and the full editi
 Look: `board` in the theme; words: `text.board`; numbers and the server URL: `board` in `balance.json`.
 
 **Upvotes.** Every headline has a ▲ with its count: a column beside it in the full edition, a "להצביע"
-pill next to "סגירה" on the paper that pops up. One vote per pet, no taking it back, and not on your own
+pill next to "סגירה" on the paper that pops up (with a "כתוב" button that opens the composer, disabled on your own headlines). One vote per pet, no taking it back, and not on your own
 headlines (those show the count only). Each pet has a random id in its save (`board.id`, never shown);
 it signs the pet's votes and its own headlines. On every poll the pet asks `/mine` for the vote counts of
 its headlines and, if they went up, says so (one line for all of them; waits while it's snoozing). The
@@ -197,6 +199,16 @@ worker before releasing a pet that uses it.
 Local testing: `cd server && npm run db:local && npm run dev`, then run the pet with
 `VITE_BOARD_URL=http://localhost:8787 npm run tauri dev`. A `server/.dev.vars` file (git-ignored) can
 override `[vars]` locally, e.g. `POST_COOLDOWN_SEC=0` to post many test headlines.
+
+## Listening to music
+
+While sound is playing, the pet now and then puts on headphones and bobs along with its eyes closed,
+notes floating up (the `listen` state: animation `groove` in the theme, whose `parts` are the headphones;
+notes are the `note` / `note2` particles). The pet asks macOS every `music.pollSec` whether anything is
+playing on the default output device (CoreAudio, no permission needed). That can't tell music from a
+video or a call, so sound has to keep going for `music.minPlayingSec` first. Then, whenever the pet
+picks its next behavior, it listens (whatever its needs, unless one is under `music.unlessNeedBelow`) with chance `music.chance` for `music.listenSec`, and not again
+for `music.cooldownSec` after that. It stops when the sound stops. Numbers: `music` in `balance.json`.
 
 ## Snooze portal
 

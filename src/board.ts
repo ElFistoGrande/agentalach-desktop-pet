@@ -33,6 +33,8 @@ const queue: Post[] = [];
 let showing: { el: HTMLElement; post: Post; left: number } | null = null;
 let composer: HTMLElement | null = null;
 let feed: HTMLElement | null = null;
+/** Papers dragged off the pet: they stay where they were dropped until closed, and the next headline can come up. */
+const detached = new Set<HTMLElement>();
 let nextShowAt = 0;
 let anchor = { x: 0, y: 0, visible: false };
 /** The composer and the full edition open above the pet, then stay where they opened (they don't follow it). */
@@ -179,6 +181,9 @@ function injectStyles() {
   .paper button.dismiss { padding-inline:10px; color:var(--muted); border:1px solid rgba(28,26,22,.25);
     /* fills from the end as the auto-dismiss timer runs down (--left: 1 → 0) */
     background:linear-gradient(to left, transparent calc(var(--left, 1) * 100%), rgba(28,26,22,.08) 0); }
+  .paper button.reply { padding-inline:10px; background:var(--ink); color:var(--paper); }
+  .paper button.reply:hover { background:var(--accent); }
+  .paper button.reply:disabled { background:none; color:var(--muted); border:1px dashed rgba(28,26,22,.25); opacity:.4; cursor:default; }
   .paper button.dismiss:hover { color:var(--ink); border-color:rgba(28,26,22,.5); }
   .paper .status { font-size:9px; color:var(--accent); min-height:11px; margin-top:4px; }
   .paper .count { margin-inline-start:auto; font-size:8.5px; color:var(--muted); }
@@ -270,9 +275,15 @@ function buildPost(p: Post): HTMLElement {
   if ([...p.text].length > 60) head.classList.add("long");
   const by = byline(p, false);
   const close = el("button", "dismiss", TB.dismiss);
-  close.addEventListener("click", hidePost);
+  close.addEventListener("click", () => dismiss(paper));
+  const write = el("button", "reply", TB.writeReply) as HTMLButtonElement;
+  write.disabled = String(p.id) in host.state.mine; // your own headline: you just wrote one
+  write.addEventListener("click", () => {
+    if (showing?.el === paper) hidePost(); // the composer opens right where this paper hangs
+    compose();
+  });
   const actions = el("div", "actions end");
-  actions.append(voteButton(p, "pill"), close);
+  actions.append(voteButton(p, "pill"), write, close);
   paper.append(head, el("div", "thin"), by, filler(), actions);
   return paper;
 }
@@ -316,6 +327,23 @@ function show(p: Post) {
   place(paper);
   enter(paper);
   showing = { el: paper, post: p, left: BB.showSec };
+  let from = { x: 0, y: 0 };
+  paper.addEventListener("mousedown", () => (from = { x: paper.offsetLeft, y: paper.offsetTop }));
+  draggable(paper, () => {
+    if (showing?.el !== paper || (paper.offsetLeft === from.x && paper.offsetTop === from.y)) return;
+    showing = null;
+    nextShowAt = performance.now() + BB.gapSec * 1000;
+    detached.add(paper);
+    paper.classList.add("pinned");
+    paper.style.visibility = "visible";
+    paper.style.setProperty("--left", "1"); // no countdown: it stays until closed
+  });
+}
+
+function dismiss(paper: HTMLElement) {
+  if (showing?.el === paper) return hidePost();
+  detached.delete(paper);
+  leave(paper);
 }
 
 function hidePost() {
@@ -639,6 +667,7 @@ export function startBoard(h: BoardHost) {
 export function stepBoard(dt: number, x: number, headY: number, visible: boolean) {
   anchor = { x, y: headY, visible };
   if (showing) {
+    if (showing.el.classList.contains("dragging")) return; // being pulled off the pet: the drag moves it
     showing.el.style.visibility = visible ? "visible" : "hidden";
     place(showing.el);
     if (visible && !showing.el.matches(":hover")) showing.left -= dt; // hovering keeps it up
@@ -651,7 +680,7 @@ export function stepBoard(dt: number, x: number, headY: number, visible: boolean
 
 /** Is the window point over a paper, the composer or the full edition (so the overlay should take the mouse)? */
 export function overBoard(x: number, y: number) {
-  for (const e of [composer, feed, showing?.el]) {
+  for (const e of [composer, feed, showing?.el, ...detached]) {
     if (!e || e.style.visibility === "hidden") continue;
     const r = e.getBoundingClientRect();
     const m = 8; // the close badge hangs off the corner
@@ -661,4 +690,4 @@ export function overBoard(x: number, y: number) {
 }
 
 export const boardBusy = () => composer !== null || feed !== null;
-export const boardActive = () => composer !== null || feed !== null || showing !== null;
+export const boardActive = () => composer !== null || feed !== null || showing !== null || detached.size > 0;
