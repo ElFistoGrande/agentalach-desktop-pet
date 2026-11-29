@@ -5,6 +5,7 @@ import { leftX, rightX } from "./screen";
 import { invoke } from "@tauri-apps/api/core";
 import { balance, theme } from "./config";
 import { draggable, injectDragStyles } from "./drag";
+import { hotkeyField, hotkeySuffix } from "./hotkeys";
 
 export type Shortcut =
   | { kind: "app"; name: string; path: string }
@@ -51,7 +52,7 @@ function nameOf(s: Shortcut): string {
 /** Pie-menu label for a shortcut slot. */
 export function shortcutLabel(i: number): string {
   const s = shortcutAt(i);
-  return s ? TX.editHint.replace("{name}", nameOf(s)) : TX.add;
+  return s ? TX.editHint.replace("{name}", nameOf(s) + hotkeySuffix(`shortcut:${i}`)) : TX.add;
 }
 
 const hostOf = (url: string) => {
@@ -271,6 +272,8 @@ function injectStyles() {
   .shortcuts .list h4.sect { margin:8px 3px 3px; }
   .shortcuts .list h4.sect:first-child { margin-top:2px; }
   .shortcuts .app canvas { flex:none; width:22px; height:22px; }
+  .shortcuts.keys { width:260px; padding-bottom:14px; }
+  .shortcuts .hint { color:var(--muted); font-size:10.5px; margin-top:4px; }
   .shortcuts footer { display:flex; justify-content:flex-end; padding-bottom:12px; }
   .shortcuts footer:empty { display:none; }
   .shortcuts button.x {
@@ -415,6 +418,8 @@ export function openPicker(i: number) {
   const pickBox = el("div");
   pickBox.append(search, list);
 
+  const keys = keySection(`shortcut:${i}`);
+
   const foot = el("footer");
   if (current) {
     const rm = el("button", "btn ghost", TX.remove);
@@ -422,17 +427,8 @@ export function openPicker(i: number) {
     foot.append(rm);
   }
 
-  const close = el("button", "x");
-  close.setAttribute("aria-label", TX.dismiss);
-  close.title = "esc";
-  close.addEventListener("click", () => closePicker());
-
-  p.append(close, head, el("hr", "sep"), web, el("hr", "sep"), pickBox, foot);
-  p.addEventListener("mousedown", (e) => e.stopPropagation()); // never reaches the pet underneath
-  p.addEventListener("keydown", (e) => e.key === "Escape" && closePicker());
-  document.body.appendChild(p);
-  draggable(p);
-  panel = p;
+  p.append(closeButton(), head, el("hr", "sep"), keys, el("hr", "sep"), web, el("hr", "sep"), pickBox, foot);
+  mount(p);
   // after `panel = p`: fill() skips a panel that's no longer the open one
   fill();
   if (!apps) {
@@ -440,6 +436,35 @@ export function openPicker(i: number) {
       .then((a) => ((apps = a), fill()))
       .catch((e) => console.error("list apps failed", e));
   }
+  popIn(p);
+  host.focusWindow().finally(() => search.focus({ preventScroll: true }));
+}
+
+/** "Keyboard shortcut" heading, the recorder, and room for its error. */
+function keySection(action: string) {
+  const box = el("div");
+  const f = hotkeyField(action);
+  box.append(el("h4", "", TX.keyboard), f.el, f.err);
+  return box;
+}
+
+function closeButton() {
+  const close = el("button", "x");
+  close.setAttribute("aria-label", TX.dismiss);
+  close.title = "esc";
+  close.addEventListener("click", () => closePicker());
+  return close;
+}
+
+function mount(p: HTMLElement) {
+  p.addEventListener("mousedown", (e) => e.stopPropagation()); // never reaches the pet underneath
+  p.addEventListener("keydown", (e) => e.key === "Escape" && closePicker());
+  document.body.appendChild(p);
+  draggable(p);
+  panel = p;
+}
+
+function popIn(p: HTMLElement) {
   place(p);
   p.style.transformOrigin = "50% 100%";
   p.animate(
@@ -450,7 +475,22 @@ export function openPicker(i: number) {
     ],
     { duration: 320, easing: "ease-out", fill: "both" },
   );
-  host.focusWindow().finally(() => search.focus({ preventScroll: true }));
+}
+
+/** ⌥-click on a built-in pie-menu item (toss, shop, …): a small panel to set its keyboard shortcut. */
+export function openKeyPanel(action: string, title: string) {
+  if (!host) return;
+  closePicker(true);
+  const p = el("div", "shortcuts keys");
+  p.tabIndex = -1;
+  const head = el("div");
+  head.append(el("div", "title", title), el("div", "sub", TX.keySubtitle));
+  const keys = keySection(action);
+  keys.append(el("div", "hint", TX.keyHint));
+  p.append(closeButton(), head, el("hr", "sep"), keys);
+  mount(p);
+  popIn(p);
+  host.focusWindow().finally(() => (keys.querySelector(".rec") as HTMLElement | null)?.focus({ preventScroll: true }));
 }
 
 export function closePicker(instant = false) {

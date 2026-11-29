@@ -2,6 +2,7 @@
 // or just right-click / two-finger tap (no movement) and the menu stays open to click a slot.
 // Slot actions are generic IDs from balance.json (menu.items); look and labels come from the theme.
 import { balance, fmt, theme } from "./config";
+import { hotkeySuffix } from "./hotkeys";
 import { drawShortcutIcon, shortcutAt, shortcutLabel, shortcutSlot } from "./shortcuts";
 import { drawToken, newToken, Vec } from "./toss";
 
@@ -94,14 +95,19 @@ export function drawMenu(ctx: CanvasRenderingContext2D, m: PieMenu, enabled: (ac
   if (sel !== null && slotAction(sel) && m.t >= 1) drawLabel(ctx, m, slotLabel(slotAction(sel)));
 }
 
-function slotLabel(action: string): string {
+/** Label under the menu for a slot's action, with its keyboard shortcut if it has one. */
+export function slotLabel(action: string): string {
+  const sc = shortcutSlot(action);
+  return sc !== null ? shortcutLabel(sc) : actionName(action) + hotkeySuffix(action);
+}
+
+/** Name of a built-in action. */
+export function actionName(action: string): string {
   const T = theme.text;
   if (action === "toss") return fmt(T.tossAction, { token: T.tokenName });
   if (action === "board") return T.board.menuAction;
   if (action === "feed") return T.board.readAction;
   if (action === "shop") return T.shop.menuAction;
-  const sc = shortcutSlot(action);
-  if (sc !== null) return shortcutLabel(sc);
   if (action === "refill") return fmt(T.refillAction, { cost: balance.refill.cost, currency: theme.currency.name });
   return action;
 }

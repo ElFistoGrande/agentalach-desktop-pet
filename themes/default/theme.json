@@ -538,7 +538,17 @@
       "noApps": "Nothing matches",
       "remove": "Remove",
       "dismiss": "Close",
-      "failed": "אוי וויי, זה לא עבד"
+      "failed": "אוי וויי, זה לא עבד",
+      "keyboard": "Keyboard shortcut",
+      "keySubtitle": "Run it with a key combo, from any app",
+      "keyHint": "Click the box, then press the keys. ⌫ clears it."
+    },
+    "hotkeys": {
+      "none": "Click to record…",
+      "recording": "Press the keys…",
+      "clear": "Clear",
+      "needModifier": "Use ⌘, ⌃ or ⌥ with the key (or an F-key)",
+      "taken": "{keys} is taken by another app"
     },
     "shop": {
       "menuAction": "המכולת",

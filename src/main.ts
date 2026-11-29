@@ -11,8 +11,9 @@ import { startIntro } from "./intro";
 import { boardActive, boardBusy, closeComposer, closeFeed, compose, openFeed, overBoard, startBoard, stepBoard } from "./board";
 import { keepPanelsOnScreen, panelDragging } from "./drag";
 import { closeShop, currentOutfit, openShop, overShop, shopOpen, startShop, stepShop } from "./shop";
-import { closePicker, overPicker, pickerOpen, pickShortcut, shortcutSlot, startShortcuts, stepShortcuts } from "./shortcuts";
-import { drawMenu, hoveredSlot, openMenu, PieMenu, slotAction, stepMenu } from "./menu";
+import { closePicker, openKeyPanel, overPicker, pickerOpen, pickShortcut, shortcutSlot, startShortcuts, stepShortcuts } from "./shortcuts";
+import { actionName, drawMenu, hoveredSlot, openMenu, PieMenu, slotAction, stepMenu } from "./menu";
+import { startHotkeys } from "./hotkeys";
 import { Aim, drawAimArc, drawBand, drawToken, findCatch, launchVelocity, newToken, positionAt, pullTarget, spawnSpot, Token } from "./toss";
 import { floorY, leftX, readInsets, rightX } from "./screen";
 import { CANVAS_W, createCanvas, createFxCanvas, draw, drawDropMark, drawPortal, FOOT_PAD, GROUND, petBox, PortalShape, refitCanvases } from "./render";
@@ -997,15 +998,25 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && menu && !menu.closing) pickSlot("");
 });
 
-/** `edit` (⌥ held): on a shortcut slot, change it instead of running it. */
+/** `edit` (⌥ held): change the slot (a shortcut's target, any slot's keyboard shortcut) instead of running it. */
 function pickSlot(action: string, edit = false) {
   if (!menu) return;
   menu.closing = true;
   document.body.style.cursor = "default";
+  runAction(action, edit);
+}
+
+/** Run a pie-menu action: picked from the menu, or its keyboard shortcut was pressed. */
+function runAction(action: string, edit = false) {
+  if (!action) return;
   const sc = shortcutSlot(action);
   if (sc !== null) {
     if (edit || !game.shortcuts[sc]) closeShop(), closeComposer(), closeFeed(); // the picker opens: one panel at a time
     return pickShortcut(sc, edit);
+  }
+  if (edit) {
+    closeShop(), closeComposer(), closeFeed();
+    return openKeyPanel(action, actionName(action));
   }
   if (action === "board" || action === "feed" || action === "shop") closePicker();
   if (action === "board" || action === "feed") closeShop(); // one panel at a time
@@ -1288,6 +1299,16 @@ startShortcuts({
   save: () => saveGame(game, Date.now()),
   focusWindow: () => win.setFocus(),
   failed: () => say([T.shortcuts.failed]),
+});
+
+// Keyboard shortcuts for pie-menu items, system-wide. The pet's own actions wait while it's away.
+startHotkeys({
+  map: game.hotkeys,
+  save: () => saveGame(game, Date.now()),
+  run: (action) => {
+    if (shortcutSlot(action) === null && (isSnoozing() || transit)) return;
+    runAction(action);
+  },
 });
 
 // New versions install themselves, but only restart while nobody is playing with the pet.

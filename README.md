@@ -120,6 +120,16 @@ held) to change or remove it. They live in the save (`shortcuts`); the work is d
 in `lib.rs` (lock uses `SACLockScreenImmediate`, so no Accessibility permission is needed). The first
 screenshot asks for Screen Recording permission. Words: `text.shortcuts`.
 
+### Keyboard shortcuts
+
+Any pie-menu item can get a system-wide hotkey (works while another app is in front): ⌥-click the slot.
+For a shortcut slot the picker has a "Keyboard shortcut" box; for the pet's own items (toss, board, shop,
+…) a small panel opens with just that box. Click it and press the combo (it needs ⌘, ⌃ or ⌥, or an
+F-key); ⌫ or Clear removes it. A combo another slot had moves to this one; one another app owns is
+refused. The menu label shows the combo. Pet actions are skipped while the pet is snoozing or between
+portals; launch/lock/screenshot shortcuts always run. Saved as `hotkeys` (action id → accelerator, save
+v8); registered with `tauri-plugin-global-shortcut` (`hotkeys.ts`). Words: `text.hotkeys`.
+
 ## Shop (המכולת)
 
 The shopping-bag slot opens a little storefront above the pet: tabs per slot (colors, hats,
