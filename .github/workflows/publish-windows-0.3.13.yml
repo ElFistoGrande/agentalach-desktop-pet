@@ -1,0 +1,21 @@
+name: Publish tested Windows ZIP
+on:
+  push:
+    branches: [publish-windows-v0.3.13]
+    paths: [.github/workflows/publish-windows-0.3.13.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify and publish the original Windows artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          zip=Agentalach-Windows-x64.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15330593793/zip" > "$zip"
+          echo "4a8a8cfbfd47b575ac18c7367f8b6d8322fa9906ead309f53c5889904e47183d  $zip" | sha256sum --check
+          gh release create v0.3.13 "$zip" --repo "$GITHUB_REPOSITORY" --target e9651d1fe2ee5d79a748fbf7e127c84c900bdc26 --title "Desktop Pet 0.3.13 for Windows" --notes "Extract Agentalach-Windows-x64.zip and run the setup executable to install Desktop Pet on 64-bit Windows."
