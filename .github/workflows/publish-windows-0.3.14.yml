@@ -1,14 +1,33 @@
-name: Stop superseded release
+name: Publish Agentalach 0.3.14
 on:
   push:
     branches: [publish-windows-v0.3.14]
+    paths: [.github/workflows/publish-windows-0.3.14.yml]
 permissions:
-  actions: write
+  actions: read
+  contents: write
 jobs:
-  cancel:
+  publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - name: Cancel the superseded publish job
+      - name: Publish the Windows ZIP after the installer test passes
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/46315027058/cancel"
+          RUN_ID: '46315380035'
+          REVISION: 'd28d1f4f43e77bad4e3c1187cd62d074a2ab8487'
+        run: |
+          set -euo pipefail
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
+          while true; do
+            metadata=$(gh api "$run")
+            jq -e --arg expected "$REVISION" '.head_sha == $expected' <<< "$metadata"
+            if jq -e '.status == "completed"' <<< "$metadata"; then break; fi
+            sleep 20
+          done
+          jq -e '.conclusion == "success"' <<< "$metadata"
+          artifact=$(gh api "$run/artifacts" --jq '.artifacts[] | select(.name == "Agentalach-Windows-x64")')
+          zip=Agentalach-Windows-x64.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$(jq -er .id <<< "$artifact")/zip" > "$zip"
+          echo "$(jq -er '.digest | sub("^sha256:";"")' <<< "$artifact")  $zip" | sha256sum --check
+          gh release create v0.3.14 "$zip" --repo "$GITHUB_REPOSITORY" --target "$REVISION" --title "Agentalach 0.3.14 for Windows" --notes "Agentalach now uses the default creature as its Windows icon. The pet aligns to physical display pixels, and the forum and shop settle flat for clearer text. Quit the running pet, extract the ZIP and run the setup executable. Your existing pet save is supported."
