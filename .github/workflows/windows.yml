@@ -39,12 +39,7 @@ jobs:
             }
             $record = Get-Content $save -Raw | ConvertFrom-Json
             $state = $record.save | ConvertFrom-Json
-            if ($record.sig -notmatch '^[0-9a-f]{64}@v4
-        with:
-          name: Agentalach-Windows-x64
-          path: src-tauri/target/release/bundle/nsis/*-setup.exe
-          if-no-files-found: error
- -or !$state.saveVersion) {
+            if ($record.sig -notmatch '^[0-9a-f]{64}$' -or !$state.saveVersion) {
               throw "Expected a signed game save"
             }
           } finally {
