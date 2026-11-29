@@ -683,8 +683,8 @@
     "ink": "#1c1a16",
     "muted": "#6d6556",
     "accent": "#b3262b",
-    "fontMasthead": "\"New Peninim MT\", \"Times New Roman\", serif",
-    "fontBody": "\"Arial Hebrew\", -apple-system, sans-serif"
+    "fontMasthead": "\"New Peninim MT\", \"Frank Ruhl Libre\", \"Times New Roman\", serif",
+    "fontBody": "\"Arial Hebrew\", Arial, -apple-system, sans-serif"
   },
   "snoozePortal": {
     "holeCenter": "#2a0306",

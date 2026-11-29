@@ -87,7 +87,7 @@ function injectStyles() {
     position:fixed; left:0; top:0; box-sizing:border-box; direction:rtl; display:flex; flex-direction:column;
     color:var(--ink); font-family:${F.fontBody}; background:var(--paper); border-radius:12px; overflow:hidden;
     box-shadow: 0 1px 0 rgba(0,0,0,.08), 0 14px 30px -8px rgba(0,0,0,.5), 0 2px 6px rgba(0,0,0,.18);
-    transform-origin:50% 100%; z-index:6; pointer-events:auto; cursor:default; outline:none; will-change:transform;
+    transform-origin:50% 100%; z-index:6; pointer-events:auto; cursor:default; outline:none;
   }
   .shop .awning {
     flex:none; height:22px; position:relative;
@@ -358,9 +358,9 @@ export function openShop() {
       { transform: "scale(.82) rotate(-1deg)", opacity: 0 },
       { transform: "scale(1.03) rotate(-.4deg)", opacity: 1, offset: 0.6 },
       { transform: "scale(.99) rotate(-.5deg)", offset: 0.82 },
-      { transform: "scale(1) rotate(-.5deg)", opacity: 1 },
+      { transform: "none", opacity: 1 },
     ],
-    { duration: 420, easing: "ease-out", fill: "both" },
+    { duration: 420, easing: "ease-out" },
   );
   h.focusWindow().finally(() => p.focus({ preventScroll: true }));
 }
@@ -374,7 +374,7 @@ export function closeShop() {
   hoverId = null;
   p.style.pointerEvents = "none";
   p.animate(
-    [{ transform: "scale(1) rotate(-.5deg)", opacity: 1 }, { transform: "scale(.9) rotate(-.5deg)", opacity: 0 }],
+    [{ transform: "none", opacity: 1 }, { transform: "scale(.9) rotate(-.5deg)", opacity: 0 }],
     { duration: 180, easing: "cubic-bezier(.4,0,1,1)", fill: "both" },
   ).finished.then(() => p.remove());
 }

@@ -31,7 +31,7 @@ function kick(panel: HTMLElement, target: number, velocity: number) {
     last = t;
     const moving = Math.abs(s.value - s.target) > 1e-4 || Math.abs(s.velocity) > 1e-3;
     if (!moving) (s.value = s.target), (s.velocity = 0);
-    panel.style.scale = String(s.value);
+    panel.style.scale = !moving && s.target === 1 ? "" : String(s.value);
     if (moving && panel.isConnected) requestAnimationFrame(step);
     else s.running = false;
   };

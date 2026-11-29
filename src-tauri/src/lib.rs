@@ -407,7 +407,13 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
     let menu = Menu::with_items(app, &items)?;
 
     TrayIconBuilder::with_id("main")
-        .icon(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
+        .icon({
+            #[cfg(windows)]
+            let bytes = include_bytes!("../icons/agentalach-tray.png").as_slice();
+            #[cfg(not(windows))]
+            let bytes = include_bytes!("../icons/tray.png").as_slice();
+            Image::from_bytes(bytes)?
+        })
         .icon_as_template(true)
         .menu(&menu)
         .show_menu_on_left_click(true)
@@ -791,6 +797,8 @@ pub fn run() {
 
             apply_start_over(app.handle()); // before the page loads the save
             let win = app.get_webview_window("main").expect("main window");
+            #[cfg(windows)]
+            win.set_title("Agentalach")?;
             let chosen = screen_file(app.handle()).and_then(|p| fs::read_to_string(p).ok());
             app.manage(Screens {
                 submenu: Submenu::with_id(app, "screens", "Show on Screen", true)?,

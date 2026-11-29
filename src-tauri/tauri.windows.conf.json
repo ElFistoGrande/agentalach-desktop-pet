@@ -1,11 +1,18 @@
 {
-  "bundle": {
-    "targets": [
-      "nsis"
-    ],
-    "createUpdaterArtifacts": false,
-    "icon": [
-      "icons/icon.ico"
-    ]
-  }
+    "productName":  "Agentalach",
+    "mainBinaryName":  "Agentalach",
+    "bundle":  {
+                   "targets":  [
+                                   "nsis"
+                               ],
+                   "createUpdaterArtifacts":  false,
+                   "icon":  [
+                                "icons/icon.ico"
+                            ],
+                   "windows":  {
+                                   "nsis":  {
+                                                "installerIcon":  "icons/icon.ico"
+                                            }
+                               }
+               }
 }

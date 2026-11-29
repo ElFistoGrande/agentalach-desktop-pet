@@ -69,7 +69,6 @@ function injectStyles() {
       var(--paper);
     box-shadow: 0 1px 0 rgba(0,0,0,.08), 0 10px 24px -6px rgba(0,0,0,.45), 0 2px 6px rgba(0,0,0,.18);
     border-radius:2px; transform-origin:50% 100%; z-index:5; pointer-events:auto; cursor:default;
-    will-change:transform;
   }
   .paper::after { /* fold crease */
     content:""; position:absolute; left:0; right:0; top:50%; height:1px;
@@ -291,18 +290,18 @@ function place(paper: HTMLElement) {
 
 // Mildly springy on the way in: fade + scale up with a small overshoot. Leaving is a plain fade + shrink.
 // Papers hang slightly askew; the full edition (meant for reading) only barely.
-const tilt = (e: HTMLElement) => (e === feed || e.classList.contains("feed") ? -0.5 : -1.5);
+const tilt = (e: HTMLElement) => e.classList.contains("feed") ? -0.5 : -1.5;
 const popIn = (r: number): Keyframe[] => [
   { transform: `scale(.82) rotate(${r}deg)`, opacity: 0 },
   { transform: `scale(1.035) rotate(${r}deg)`, opacity: 1, offset: 0.6 },
   { transform: `scale(.99) rotate(${r}deg)`, offset: 0.82 },
-  { transform: `scale(1) rotate(${r}deg)`, opacity: 1 },
+  { transform: "none", opacity: 1 },
 ];
 const popOut = (r: number): Keyframe[] => [
-  { transform: `scale(1) rotate(${r}deg)`, opacity: 1 },
+  { transform: "none", opacity: 1 },
   { transform: `scale(.9) rotate(${r}deg)`, opacity: 0 },
 ];
-const enter = (e: HTMLElement) => e.animate(popIn(tilt(e)), { duration: 420, easing: "ease-out", fill: "both" });
+const enter = (e: HTMLElement) => e.animate(popIn(tilt(e)), { duration: 420, easing: "ease-out" });
 const leave = (e: HTMLElement) => {
   e.style.pointerEvents = "none";
   e.animate(popOut(tilt(e)), { duration: 180, easing: "cubic-bezier(.4,0,1,1)", fill: "both" }).finished.then(() => e.remove());

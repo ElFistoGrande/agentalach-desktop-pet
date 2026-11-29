@@ -52,11 +52,11 @@ const sized = new Map<HTMLCanvasElement, () => [number, number]>();
 function fit(c: HTMLCanvasElement, size: () => [number, number]) {
   const [w, h] = size();
   const dpr = window.devicePixelRatio || 1;
-  c.width = w * dpr; // also clears it and resets the transform
-  c.height = h * dpr;
+  c.width = Math.round(w * dpr); // also clears it and resets the transform
+  c.height = Math.round(h * dpr);
   c.style.width = `${w}px`;
   c.style.height = `${h}px`;
-  c.getContext("2d")!.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.getContext("2d")!.setTransform(w ? c.width / w : dpr, 0, 0, h ? c.height / h : dpr, 0, 0);
 }
 
 function sizedCanvas(size: () => [number, number]): HTMLCanvasElement {

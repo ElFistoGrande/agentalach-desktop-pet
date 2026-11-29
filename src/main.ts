@@ -145,7 +145,10 @@ const AIR_IN_CANVAS = 120;
 const canvasLift = () => Math.max(0, petState.air - AIR_IN_CANVAS);
 
 function positionCanvas() {
-  canvas.style.transform = `translate(${petState.x - CANVAS_W / 2}px, ${petState.groundY - GROUND - canvasLift()}px)`;
+  const dpr = window.devicePixelRatio || 1;
+  const x = Math.round((petState.x - CANVAS_W / 2) * dpr) / dpr;
+  const y = Math.round((petState.groundY - GROUND - canvasLift()) * dpr) / dpr;
+  canvas.style.transform = `translate(${x}px, ${y}px)`;
 }
 
 // ---- pick-up "pop": a spring on the pet's scale --------------------------------------
