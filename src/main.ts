@@ -1,7 +1,7 @@
 // Wiring: logic tick (1 Hz), render loop (low fps), hover click-through, tray, persistence.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { cursorPosition, getCurrentWindow } from "@tauri-apps/api/window";
+import { cursorPosition, getCurrentWindow, primaryMonitor } from "@tauri-apps/api/window";
 import { balance, fmt, NEED_IDS, pick, StateId, theme } from "./config";
 import { advance, chooseState, feedToken, GameState, multiplier, pet, refill } from "./sim";
 import { loadGame, saveGame } from "./save";
@@ -322,9 +322,10 @@ function snapTargets(): SnapTarget[] {
   const base = B.liftHeightPx + PB.snapLiftPx;
   const list: SnapTarget[] = [];
   if (entry?.opening) list.push({ portal: entry, air: base, minutes: 0, notch: 0 });
-  // snooze notches stacked above the red portal: the higher the notch, the longer the snooze
+  // snooze notches stacked above the red portal: the longest snooze sits lowest, the shortest on top
   if (snoozer?.opening) {
-    SN.minutes.forEach((m, i) => list.push({ portal: snoozer!, air: base + i * SN.notchSpacingPx, minutes: m, notch: i }));
+    const top = SN.minutes.length - 1;
+    SN.minutes.forEach((m, i) => list.push({ portal: snoozer!, air: base + (top - i) * SN.notchSpacingPx, minutes: m, notch: i }));
   }
   return list;
 }
@@ -814,7 +815,12 @@ function renderFrame(t: number, dt: number) {
 }
 
 // ---- click-through except over the pet --------------------------------------------
+// The cursor and the window origin come back in physical pixels at different scales on macOS: the
+// cursor at the primary screen's, the window at its own screen's. With a 1x and a 2x screen they only
+// agree while the pet is on the primary one, so turn each back into points with its own scale.
 let scale = await win.scaleFactor();
+const primaryScale = async () => (await primaryMonitor().catch(() => null))?.scaleFactor ?? scale;
+let cursorScale = await primaryScale();
 let ignoring = true;
 let polling = false;
 
@@ -829,6 +835,7 @@ async function fitToScreen() {
   await readInsets();
   refitCanvases();
   scale = await win.scaleFactor();
+  cursorScale = await primaryScale();
   const wasFloor = lastFloor;
   lastFloor = floorY();
   // standing on the floor stays on the floor; anywhere else just gets pulled back on screen
@@ -869,12 +876,13 @@ setInterval(async () => {
   polling = true;
   try {
     const [cursor, origin] = await Promise.all([cursorPosition(), win.outerPosition()]);
-    const over = overPet((cursor.x - origin.x) / scale, (cursor.y - origin.y) / scale);
+    const x = cursor.x / cursorScale - origin.x / scale;
+    const y = cursor.y / cursorScale - origin.y / scale;
+    const over = overPet(x, y);
     hovered = over;
-    const tokenHover = overToken((cursor.x - origin.x) / scale, (cursor.y - origin.y) / scale);
-    const boardHover = boardActive() && overBoard((cursor.x - origin.x) / scale, (cursor.y - origin.y) / scale);
-    const shopHover = overShop((cursor.x - origin.x) / scale, (cursor.y - origin.y) / scale)
-      || overPicker((cursor.x - origin.x) / scale, (cursor.y - origin.y) / scale);
+    const tokenHover = overToken(x, y);
+    const boardHover = boardActive() && overBoard(x, y);
+    const shopHover = overShop(x, y) || overPicker(x, y);
     const wantInput = over || tokenHover || boardHover || shopHover || panelDragging() || drag !== null || aim !== null || (menu !== null && !menu.closing); // keep mouse events for whole drags
     if (wantInput === ignoring) {
       ignoring = !wantInput;

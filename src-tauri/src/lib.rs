@@ -12,7 +12,7 @@ use std::{
         Mutex,
     },
     thread,
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::{
     image::Image,
@@ -317,6 +317,38 @@ fn restart_app(app: AppHandle) {
     do_restart(&app);
 }
 
+/// Dev menu "Start Over on Next Launch": a marker file next to the save. Nothing happens until the
+/// app next starts; then the save moves aside to a timestamped backup (nothing is deleted) and the
+/// pet starts from scratch with the entry screen, as on a very first launch.
+fn start_over_marker(app: &AppHandle) -> Option<PathBuf> {
+    save_path(app).ok().map(|p| p.with_extension("start-over"))
+}
+
+struct StartOverItem(CheckMenuItem<Wry>);
+
+fn toggle_start_over(app: &AppHandle, item: &CheckMenuItem<Wry>) {
+    let Some(marker) = start_over_marker(app) else { return };
+    let armed = !marker.exists();
+    let _ = if armed { fs::write(&marker, "") } else { fs::remove_file(&marker) };
+    let _ = item.set_checked(marker.exists());
+}
+
+/// At launch: if Start Over was armed, put the save aside so this launch is a first launch.
+fn apply_start_over(app: &AppHandle) {
+    let (Some(marker), Ok(path)) = (start_over_marker(app), save_path(app)) else { return };
+    if !marker.exists() {
+        return;
+    }
+    if path.exists() {
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("save").to_string();
+        if fs::rename(&path, path.with_file_name(format!("{stem}-before-start-over-{stamp}.json"))).is_err() {
+            return; // keep the marker and try again next launch rather than half-reset
+        }
+    }
+    let _ = fs::remove_file(marker);
+}
+
 fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
     let stats = (0..STAT_LINES)
         .map(|i| MenuItem::with_id(app, format!("stat{i}"), "…", false, None::<&str>))
@@ -362,6 +394,11 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
             id if id.starts_with("screen:") => {
                 if let Ok(i) = id["screen:".len()..].parse::<usize>() {
                     choose_screen(app, i);
+                }
+            }
+            "dev:startOver" => {
+                if let Some(item) = app.try_state::<StartOverItem>() {
+                    toggle_start_over(app, &item.0);
                 }
             }
             id if id.starts_with("dev:") => {
@@ -416,7 +453,10 @@ fn dev_menu(app: &tauri::App) -> tauri::Result<Submenu<Wry>> {
     let hungry = item("hungry", "Make hungry (to test feeding)")?;
     let sep = PredefinedMenuItem::separator(app)?;
     let reload = item("reload", "Reload")?;
-    Submenu::with_items(app, "Dev", true, &[&intro, &drop_in, &snooze, &away, &say, &coins, &hungry, &sep, &reload])
+    let armed = start_over_marker(app.handle()).is_some_and(|m| m.exists());
+    let start_over = CheckMenuItem::with_id(app, "dev:startOver", "Start Over on Next Launch", true, armed, None::<&str>)?;
+    app.manage(StartOverItem(start_over.clone()));
+    Submenu::with_items(app, "Dev", true, &[&intro, &drop_in, &snooze, &away, &say, &coins, &hungry, &sep, &reload, &start_over])
 }
 
 /// Dev-only (PET_DEV_POPUP_MENU=1): pops the tray menu under the tray icon after a few
@@ -704,6 +744,7 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory); // no Dock icon
 
+            apply_start_over(app.handle()); // before the page loads the save
             let win = app.get_webview_window("main").expect("main window");
             let chosen = screen_file(app.handle()).and_then(|p| fs::read_to_string(p).ok());
             app.manage(Screens {

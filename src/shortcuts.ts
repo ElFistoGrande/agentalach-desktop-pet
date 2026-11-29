@@ -226,7 +226,7 @@ function injectStyles() {
   .shortcuts {
     --paper:${B.paper}; --edge:${B.paperEdge}; --ink:${B.ink}; --muted:${B.muted}; --accent:${B.accent};
     position:fixed; left:0; top:0; box-sizing:border-box; display:flex; flex-direction:column; gap:10px;
-    width:300px; padding:14px 14px 12px; direction:ltr; color:var(--ink); background:var(--paper);
+    width:300px; padding:14px 14px 0; direction:ltr; color:var(--ink); background:var(--paper);
     font:12px -apple-system, sans-serif; border-radius:12px; z-index:6; pointer-events:auto; cursor:default; outline:none;
     box-shadow: 0 1px 0 rgba(0,0,0,.08), 0 14px 30px -8px rgba(0,0,0,.5), 0 2px 6px rgba(0,0,0,.18);
     will-change:transform;
@@ -235,18 +235,14 @@ function injectStyles() {
   .shortcuts .sub { color:var(--muted); font-size:11px; margin-top:2px; }
   .shortcuts h4 { margin:0 0 5px; font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
   .shortcuts .row { display:flex; gap:6px; }
-  .shortcuts .tile {
-    all:unset; cursor:pointer; box-sizing:border-box; flex:1; display:flex; align-items:center; gap:7px;
-    height:36px; padding:0 9px; border-radius:9px; font-weight:600; font-size:11.5px; line-height:1.15;
-    box-shadow:inset 0 0 0 1px var(--edge); background:rgba(255,255,255,.45); transition:box-shadow .12s, background .12s;
-  }
-  .shortcuts .tile:hover, .shortcuts .app:hover, .shortcuts .app.first { background:rgba(255,255,255,.85); box-shadow:inset 0 0 0 1.5px var(--ink); }
-  .shortcuts .tile.on, .shortcuts .app.on { box-shadow:inset 0 0 0 2px var(--accent); }
-  .shortcuts .tile canvas { flex:none; width:24px; height:24px; }
+  .shortcuts .app:hover, .shortcuts .app.first { background:rgba(255,255,255,.85); box-shadow:inset 0 0 0 1.5px var(--ink); }
+  .shortcuts .app.on { box-shadow:inset 0 0 0 2px var(--accent); }
   .shortcuts input {
     all:unset; box-sizing:border-box; flex:1; min-width:0; height:28px; padding:0 9px; border-radius:8px;
     background:#fff; box-shadow:inset 0 0 0 1px var(--edge); font-size:12px; cursor:text;
   }
+  .shortcuts input.search { display:block; width:100%; }
+  .shortcuts hr.sep { border:0; height:1px; margin:2px -14px; background:var(--edge); }
   .shortcuts input:focus { box-shadow:inset 0 0 0 1.5px var(--ink); }
   .shortcuts input::placeholder { color:var(--muted); opacity:.7; }
   .shortcuts .btn {
@@ -258,20 +254,24 @@ function injectStyles() {
   .shortcuts .err { color:var(--accent); font-size:10.5px; margin-top:4px; min-height:0; }
   .shortcuts .err:empty { display:none; }
   .shortcuts .list {
-    height:190px; overflow-y:auto; overscroll-behavior:contain; margin-top:6px; padding:2px;
+    height:200px; overflow-y:auto; overscroll-behavior:contain; margin:6px -14px 0; padding:2px 11px 10px;
+    border-radius:0 0 12px 12px; /* edge to edge, down to the panel's bottom; the insets scroll with the rows */
     scrollbar-width:thin; scrollbar-color:rgba(28,26,22,.3) transparent;
   }
   .shortcuts .list::-webkit-scrollbar { width:4px; }
   .shortcuts .list::-webkit-scrollbar-thumb { background:rgba(28,26,22,.3); border-radius:4px; }
   .shortcuts .app {
-    display:flex; align-items:center; gap:8px; height:30px; padding:0 6px; border-radius:7px; cursor:pointer;
+    display:flex; align-items:center; gap:8px; height:30px; padding:0 3px; border-radius:7px; cursor:pointer;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   }
   .shortcuts .app img, .shortcuts .app i { flex:none; width:22px; height:22px; }
   .shortcuts .app i { border-radius:6px; background:rgba(28,26,22,.08); }
   .shortcuts .app span { overflow:hidden; text-overflow:ellipsis; }
-  .shortcuts .note { color:var(--muted); padding:8px 6px; }
-  .shortcuts footer { display:flex; justify-content:flex-end; }
+  .shortcuts .note { color:var(--muted); padding:8px 3px; }
+  .shortcuts .list h4.sect { margin:8px 3px 3px; }
+  .shortcuts .list h4.sect:first-child { margin-top:2px; }
+  .shortcuts .app canvas { flex:none; width:22px; height:22px; }
+  .shortcuts footer { display:flex; justify-content:flex-end; padding-bottom:12px; }
   .shortcuts footer:empty { display:none; }
   .shortcuts button.x {
     all:unset; cursor:pointer; box-sizing:border-box; position:absolute; top:10px; right:10px;
@@ -330,22 +330,6 @@ export function openPicker(i: number) {
   const head = el("div");
   head.append(el("div", "title", TX.title), el("div", "sub", TX.subtitle));
 
-  // Mac actions
-  const sys = el("div");
-  const row = el("div", "row");
-  const tile = (kind: "lock" | "screenshot", label: string, glyph: (ctx: CanvasRenderingContext2D) => void) => {
-    const b = el("button", "tile");
-    if (current?.kind === kind) b.classList.add("on");
-    b.append(glyphCanvas(glyph), el("span", "", label));
-    b.addEventListener("click", () => choose({ kind }));
-    return b;
-  };
-  row.append(
-    tile("lock", TX.lock, (c) => drawLockGlyph(c, 12, 11, 0.85, B.ink, B.paper)),
-    tile("screenshot", TX.screenshot, (c) => drawShotGlyph(c, 13, 13, 0.85, B.ink)),
-  );
-  sys.append(el("h4", "", TX.system), row);
-
   // website
   const web = el("div");
   const urlRow = el("div", "row");
@@ -367,42 +351,57 @@ export function openPicker(i: number) {
   urlRow.append(url, add);
   web.append(el("h4", "", TX.website), urlRow, err);
 
-  // apps
-  const appsBox = el("div");
-  const search = el("input");
+  // one list: the Mac shortcuts first, then the installed apps; the search filters both
+  const search = el("input", "search");
   search.placeholder = TX.search;
   search.spellcheck = false;
   const list = el("div", "list");
-  let rows: { app: App; el: HTMLElement }[] = [];
+  interface Row { name: string; el: HTMLElement; pick: Shortcut }
+  const row = (pick: Shortcut, name: string, icon: HTMLElement, on: boolean): Row => {
+    const r = el("div", "app");
+    if (on) r.classList.add("on");
+    r.append(icon, el("span", "", name));
+    r.addEventListener("click", () => choose(pick));
+    return { name, el: r, pick };
+  };
+  const sysRows: Row[] = [
+    row({ kind: "lock" }, TX.lock, glyphCanvas((c) => drawLockGlyph(c, 12, 11, 0.85, B.ink, B.paper)), current?.kind === "lock"),
+    row({ kind: "screenshot" }, TX.screenshot, glyphCanvas((c) => drawShotGlyph(c, 13, 13, 0.85, B.ink)), current?.kind === "screenshot"),
+  ];
+  const sysHead = el("h4", "sect", TX.system);
+  const appsHead = el("h4", "sect", TX.apps);
+  const appsNote = el("div", "note", TX.loading);
+  let appRows: Row[] = [];
+  const visible = (r: Row) => r.el.style.display !== "none";
   const filter = () => {
     const q = search.value.trim().toLowerCase();
     let first = true;
-    for (const r of rows) {
-      const show = !q || r.app.name.toLowerCase().includes(q);
+    for (const r of [...sysRows, ...appRows]) {
+      const show = !q || r.name.toLowerCase().includes(q);
       r.el.style.display = show ? "" : "none";
       r.el.classList.toggle("first", show && first && !!q);
       if (show) first = false;
     }
-    list.querySelector(".note")?.remove();
-    if (first && apps) list.append(el("div", "note", TX.noApps));
+    sysHead.style.display = sysRows.some(visible) ? "" : "none";
+    const anyApp = appRows.some(visible);
+    appsHead.style.display = anyApp || !apps || !q ? "" : "none";
+    appsNote.textContent = !apps ? TX.loading : first ? TX.noApps : "";
+    appsNote.style.display = appsNote.textContent ? "" : "none";
   };
   const fill = () => {
-    if (panel !== p || !apps) return;
-    list.replaceChildren();
-    rows = apps.map((app) => {
-      const r = el("div", "app");
-      if (current?.kind === "app" && current.path === app.path) r.classList.add("on");
+    if (panel !== p) return;
+    appRows = (apps ?? []).map((app) => {
       const img = icons.get(app.path);
-      r.append(img ? (img.cloneNode() as HTMLElement) : el("i"), el("span", "", app.name));
-      r.addEventListener("click", () => choose({ kind: "app", name: app.name, path: app.path }));
-      list.append(r);
-      return { app, el: r };
+      const on = current?.kind === "app" && current.path === app.path;
+      return row({ kind: "app", name: app.name, path: app.path }, app.name, img ? (img.cloneNode() as HTMLElement) : el("i"), on);
     });
+    list.replaceChildren(sysHead, ...sysRows.map((r) => r.el), appsHead, ...appRows.map((r) => r.el), appsNote);
     filter();
+    if (!apps) return;
     loadIcons(apps.map((a) => a.path)).then(() => {
       if (panel !== p) return;
-      for (const r of rows) {
-        const img = icons.get(r.app.path);
+      for (const r of appRows) {
+        const img = r.pick.kind === "app" ? icons.get(r.pick.path) : undefined;
         if (img && r.el.firstElementChild?.tagName === "I") r.el.firstElementChild.replaceWith(img.cloneNode());
       }
     });
@@ -410,10 +409,11 @@ export function openPicker(i: number) {
   search.addEventListener("input", filter);
   search.addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
-    const hit = rows.find((r) => r.el.style.display !== "none");
-    if (hit) choose({ kind: "app", name: hit.app.name, path: hit.app.path });
+    const hit = [...sysRows, ...appRows].find(visible);
+    if (hit) choose(hit.pick);
   });
-  appsBox.append(el("h4", "", TX.apps), search, list);
+  const pickBox = el("div");
+  pickBox.append(search, list);
 
   const foot = el("footer");
   if (current) {
@@ -427,16 +427,15 @@ export function openPicker(i: number) {
   close.title = "esc";
   close.addEventListener("click", () => closePicker());
 
-  p.append(close, head, sys, web, appsBox, foot);
+  p.append(close, head, el("hr", "sep"), web, el("hr", "sep"), pickBox, foot);
   p.addEventListener("mousedown", (e) => e.stopPropagation()); // never reaches the pet underneath
   p.addEventListener("keydown", (e) => e.key === "Escape" && closePicker());
   document.body.appendChild(p);
   draggable(p);
   panel = p;
   // after `panel = p`: fill() skips a panel that's no longer the open one
-  if (apps) fill();
-  else {
-    list.append(el("div", "note", TX.loading));
+  fill();
+  if (!apps) {
     invoke<App[]>("list_apps")
       .then((a) => ((apps = a), fill()))
       .catch((e) => console.error("list apps failed", e));

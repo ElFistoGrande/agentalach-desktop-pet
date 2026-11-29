@@ -43,6 +43,11 @@ and it falls out of a second portal somewhere else on screen. Portal colors live
 the theme (`portal`), sizes and timings in `data/balance.json` (`portal`). Use the
 tray menu to see stats, refill needs, or quit.
 
+With more than one display connected, the tray menu gets a "Show on Screen" submenu: the pet lives on
+one screen at a time (the main one by default; the choice is kept in `screen.txt` next to the save).
+The overlay covers the screen below the menu bar, Dock included, but the pet stands on top of the
+Dock (and inside a side Dock's edge). You can carry it over the Dock; let go there and it hops out.
+
 ## Folder layout
 
 ```
@@ -110,7 +115,7 @@ trackpad) without moving: the menu stays open, click a slot to pick it, anywhere
 
 The last two slots are the player's own shortcuts. An empty one (dashed, with a +) opens a picker: lock
 the screen, an area screenshot copied to the clipboard (like ⌃⇧⌘4), a website (http/https only), or any
-installed app (searchable, with its real icon). After that the slot runs it; ⌥-click (or release with ⌥
+installed app (one searchable list: the Mac shortcuts first, then the apps with their real icons). After that the slot runs it; ⌥-click (or release with ⌥
 held) to change or remove it. They live in the save (`shortcuts`); the work is done by `run_shortcut`
 in `lib.rs` (lock uses `SACLockScreenImmediate`, so no Accessibility permission is needed). The first
 screenshot asks for Screen Recording permission. Words: `text.shortcuts`.
@@ -167,7 +172,7 @@ Local testing: `cd server && npm run db:local && npm run dev`, then run the pet 
 ## Snooze portal
 
 While you drag the pet, a red portal opens in the bottom-right corner with three notches above it
-(15m / 30m / 1h — higher notch = longer). Snap the pet to a notch and let go: it falls in and is
+(1h lowest, then 30m, 15m on top). Snap the pet to a notch and let go: it falls in and is
 gone until the snooze ends, then drops back out of a portal above its old spot. The wake-up time
 is saved, so it survives quitting. Durations and layout: `snooze` in `balance.json`; look and notch
 labels: `snoozePortal` and `text.snoozeNotches` in the theme.
@@ -223,5 +228,8 @@ Never lose the private key: without it, installed copies can't verify new update
 
 - `PET_DEV_POPUP_MENU=1 npm run tauri dev` opens the tray menu automatically
   4 seconds after launch, so you can screenshot it without clicking.
+- Dev menu → "Start Over on Next Launch" (a checkmark) arms a reset: nothing happens now, but the next
+  launch moves `save-dev.json` aside to `save-dev-before-start-over-<time>.json` and starts as a very
+  first launch (entry screen, new pet). Only the dev save; click again to disarm.
 - To test offline progress, quit the app, subtract some time from `lastSeen` in
   the save file, and launch again.
