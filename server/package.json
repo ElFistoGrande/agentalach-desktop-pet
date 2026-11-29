@@ -5,7 +5,9 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "db:local": "wrangler d1 execute hapashkevil-board --local --file schema.sql",
-    "db:remote": "wrangler d1 execute hapashkevil-board --remote --file schema.sql"
+    "db:remote": "wrangler d1 execute hapashkevil-board --remote --file schema.sql",
+    "migrate:local": "wrangler d1 execute hapashkevil-board --local --file migrations/0001_votes.sql",
+    "migrate:remote": "wrangler d1 execute hapashkevil-board --remote --file migrations/0001_votes.sql"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261101.0",

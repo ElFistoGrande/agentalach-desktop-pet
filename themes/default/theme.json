@@ -520,7 +520,15 @@
       "slowDown": "הדפוס עמוס, נסו שוב בעוד {sec} שניות",
       "failed": "הדפוס לא עונה, נסו שוב",
       "offline": "הפשקביל עוד לא מחובר לדפוס",
-      "tooPoor": "פרסום עולה {cost} {currency}, יש לך רק {have}"
+      "tooPoor": "פרסום עולה {cost} {currency}, יש לך רק {have}",
+      "upvote": "הצבעה לכותרת",
+      "voted": "כבר הצבעת",
+      "ownPost": "הכותרת שלך",
+      "upvoteShort": "להצביע",
+      "votedShort": "הצבעת",
+      "voteOne": "מישהו הצביע לכותרת שלך! ({total} בסך הכל)",
+      "votesOne": "הכותרת שלך קיבלה עוד {n} הצבעות! ({total} בסך הכל)",
+      "votesMany": "הכותרות שלך קיבלו עוד {n} הצבעות!"
     },
     "shortcuts": {
       "add": "Add a shortcut",

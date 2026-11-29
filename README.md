@@ -161,13 +161,21 @@ The stacked-papers slot opens the whole paper: a phone-shaped (`board.feedWidthP
 issues `board.feedPage` at a time as you scroll. The composer and the full edition open above the pet and stay put (they don't follow it; drag them anywhere by the masthead or edges; dragged panels get the pet's white border and pop up on the pet's spring, sized by `panelDrag` in `balance.json`); the × badge on the corner (or Esc) closes them.
 Look: `board` in the theme; words: `text.board`; numbers and the server URL: `board` in `balance.json`.
 
+**Upvotes.** Every headline has a ▲ with its count: a column beside it in the full edition, a "להצביע"
+pill next to "סגירה" on the paper that pops up. One vote per pet, no taking it back, and not on your own
+headlines (those show the count only). Each pet has a random id in its save (`board.id`, never shown);
+it signs the pet's votes and its own headlines. On every poll the pet asks `/mine` for the vote counts of
+its headlines and, if they went up, says so (one line for all of them; waits while it's snoozing). The
+server allows `VOTES_PER_MIN` votes per IP per minute. Only headlines posted from v0.3.9 on are tied to
+their author.
+
 The board lives in `server/`, a Cloudflare Worker + D1 (SQLite):
 
 ```sh
 cd server && npm install
 npx wrangler login
 npx wrangler d1 create hapashkevil-board   # paste the database_id into wrangler.toml
-npm run db:remote                          # create the table
+npm run db:remote                          # create the tables
 npx wrangler secret put ADMIN_TOKEN        # for deleting posts
 npm run deploy                             # prints https://hapashkevil-board.<you>.workers.dev
 ```
@@ -177,8 +185,13 @@ Put that URL in `board.endpoint` in `data/balance.json` and ship a release. The 
 minute (`[vars]` in `wrangler.toml`). Take a post down with
 `curl -X DELETE <url>/posts/<id> -H "Authorization: Bearer <ADMIN_TOKEN>"`.
 
+An existing database gets new columns/tables from `server/migrations/` (once each, before deploying
+the worker that needs them): `npm run migrate:remote` adds upvotes (`0001_votes.sql`). Deploy the
+worker before releasing a pet that uses it.
+
 Local testing: `cd server && npm run db:local && npm run dev`, then run the pet with
-`VITE_BOARD_URL=http://localhost:8787 npm run tauri dev`.
+`VITE_BOARD_URL=http://localhost:8787 npm run tauri dev`. A `server/.dev.vars` file (git-ignored) can
+override `[vars]` locally, e.g. `POST_COOLDOWN_SEC=0` to post many test headlines.
 
 ## Snooze portal
 

@@ -1,7 +1,7 @@
 // Save file = JSON in the app data dir, written and signed by the Rust side (HMAC, see lib.rs).
 import { invoke } from "@tauri-apps/api/core";
 import { balance, randomName } from "./config";
-import { GameState, newGame } from "./sim";
+import { GameState, newGame, newPetId } from "./sim";
 
 const CURRENT_VERSION = balance.save.version;
 
@@ -14,6 +14,7 @@ const migrations: Record<number, (s: any) => any> = {
   5: (s) => ({ ...s, name: randomName(), saveVersion: 6 }), // v6: every pet has its own name
   6: (s) => ({ ...s, shortcuts: [], saveVersion: 7 }), // v7: pie-menu shortcuts
   7: (s) => ({ ...s, hotkeys: {}, saveVersion: 8 }), // v8: keyboard shortcuts for pie-menu items
+  8: (s) => ({ ...s, board: { ...s.board, id: newPetId(), voted: [], mine: {} }, saveVersion: 9 }), // v9: upvotes
 };
 
 function migrate(raw: any): GameState {

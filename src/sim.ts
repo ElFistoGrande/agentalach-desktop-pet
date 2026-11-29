@@ -11,10 +11,25 @@ export interface GameState {
   lastClickAt: number; // epoch ms
   place: { x: number; y: number } | null; // where the user dropped the pet (CSS px), null = default
   snoozeUntil: number; // epoch ms; while in the future the pet is away (snoozing), 0 = awake
-  board: { seen: number; name: string }; // message board: last post id fetched, remembered byline
+  board: BoardState;
   shop: { owned: string[]; equipped: Record<string, string> }; // bought item ids; slot id → worn item id
   shortcuts: (Shortcut | null)[]; // the pie menu's "shortcut:N" slots (launch an app/site, lock, screenshot)
   hotkeys: Record<string, string>; // pie-menu action id → global keyboard shortcut ("Super+Shift+KeyK")
+}
+
+/** Message board: last post id fetched, remembered byline, this pet's id on the board (who voted /
+ * who wrote it; never shown), posts it upvoted, and its own posts → the vote count it last told you. */
+export interface BoardState {
+  seen: number;
+  name: string;
+  id: string;
+  voted: number[];
+  mine: Record<string, number>;
+}
+
+/** 32 random hex characters. */
+export function newPetId(): string {
+  return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 export function newGame(now: number): GameState {
@@ -27,7 +42,7 @@ export function newGame(now: number): GameState {
     lastClickAt: 0,
     place: null,
     snoozeUntil: 0,
-    board: { seen: 0, name: "" },
+    board: { seen: 0, name: "", id: newPetId(), voted: [], mine: {} },
     shop: { owned: [], equipped: {} },
     shortcuts: [],
     hotkeys: {},

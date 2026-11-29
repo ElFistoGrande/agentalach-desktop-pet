@@ -97,7 +97,7 @@
     "summaryShowSec": 10
   },
   "save": {
-    "version": 8,
+    "version": 9,
     "autosaveSec": 15,
     "legacyMaxCoins": 500
   },
@@ -199,6 +199,7 @@
     "breakingMin": 60,
     "widthPx": 250,
     "postCost": 20,
+    "maxVoted": 1000,
     "feedWidthPx": 300,
     "feedAspect": 2.1667,
     "feedPage": 25

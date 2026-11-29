@@ -1,20 +1,26 @@
 // Message board ("הפשקביל"): every pet polls a shared board; anyone can post a headline from the
 // pie menu. New posts spin in as a miniature newspaper front page floating above the pet.
+// Headlines can be upvoted (▲, once per pet, not your own); the pet tells you when yours get votes.
 // Server: /server (Cloudflare Worker + D1). Look + words: theme.board / theme.text.board; numbers: balance.board.
 import { floorY, leftX, rightX } from "./screen";
 import { balance, fmt, theme } from "./config";
 import { draggable, injectDragStyles } from "./drag";
+import type { BoardState } from "./sim";
 
 const BB = balance.board;
 const TB = theme.text.board as Record<string, string>;
 const ENDPOINT = ((import.meta.env.VITE_BOARD_URL as string | undefined) || BB.endpoint).replace(/\/+$/, "");
 
-export interface Post { id: number; text: string; name: string; at: number }
+export interface Post { id: number; text: string; name: string; at: number; votes?: number }
 
 /** What the board needs from the game: the saved board state, a way to persist it, and the wallet. */
 export interface BoardHost {
-  state: { seen: number; name: string };
+  state: BoardState;
   save: () => void;
+  /** Can the pet talk right now (not snoozing / between portals)? Vote news waits until it can. */
+  canTalk: () => boolean;
+  /** Your headlines got votes: the pet says so. */
+  notify: (line: string) => void;
   /** Current currency balance (posting costs `board.postCost`). */
   coins: () => number;
   /** Deduct currency (only called once a post is accepted). */
@@ -89,7 +95,32 @@ function injectStyles() {
   }
   .paper .headline.long { font-size:16px; }
   .paper .byline { display:flex; justify-content:space-between; font-size:9px; color:var(--muted); margin-bottom:6px; }
+  .paper .byline { align-items:center; }
   .paper .byline b { color:var(--ink); font-weight:700; }
+  /* upvote: a red-outlined button that fills in once you've voted */
+  .paper button.vote {
+    color:var(--accent); background:rgba(255,255,255,.35); border:2px solid var(--accent);
+    transition:background .12s, color .12s, border-color .12s;
+  }
+  .paper button.vote .arrow { font-size:1.15em; line-height:1; }
+  .paper button.vote:hover { background:var(--accent); color:var(--paper); }
+  .paper button.vote.on { background:var(--accent); color:var(--paper); cursor:default; }
+  .paper button.vote.own, .paper button.vote.own:hover {
+    color:var(--muted); background:none; border-color:rgba(28,26,22,.25); cursor:default;
+  }
+  /* in the full edition: a column beside each headline, ▲ over the count */
+  .paper button.vote.col {
+    flex-direction:column; justify-content:center; gap:1px; width:34px; height:42px; padding:0; border-radius:8px;
+    font:800 12px/1 -apple-system, sans-serif;
+  }
+  .paper button.vote.col .arrow { font-size:14px; }
+  /* on the paper that pops up: a pill next to "close" */
+  .paper button.vote.pill { padding-inline:9px 10px; gap:5px; direction:rtl; }
+  .paper button.vote.pill b { font-weight:800; direction:ltr; }
+  .paper.feed article.votable { display:grid; grid-template-columns:1fr auto; column-gap:10px; align-items:center; }
+  .paper.feed article.votable > .stamp, .paper.feed article.votable > .headline, .paper.feed article.votable > .byline { grid-column:1; }
+  .paper.feed article.votable > button.vote { grid-column:2; grid-row:1 / span 3; }
+  .paper .actions.end { gap:6px; }
   .paper .cols { display:grid; grid-template-columns: 1fr 1fr 1fr; gap:7px; height:34px; }
   .paper .cols i {
     display:block; background:repeating-linear-gradient(to bottom, rgba(28,26,22,.32) 0 1.6px, transparent 1.6px 4.6px);
@@ -128,8 +159,8 @@ function injectStyles() {
   .paper button.send:hover { background:var(--accent); }
   .paper button.send.poor { opacity:.45; }
   .paper button.send.poor:hover { background:var(--ink); }
-  .paper button.cancel { color:var(--muted); box-shadow:inset 0 0 0 1px rgba(28,26,22,.25); }
-  .paper button.cancel:hover { color:var(--ink); box-shadow:inset 0 0 0 1px rgba(28,26,22,.5); }
+  .paper button.cancel { color:var(--muted); border:1px solid rgba(28,26,22,.25); }
+  .paper button.cancel:hover { color:var(--ink); border-color:rgba(28,26,22,.5); }
   .paper button.cancel kbd { background:rgba(28,26,22,.08); }
   .paper button.x { /* round badge on the top-left corner */
     all:unset; cursor:pointer; box-sizing:border-box; position:absolute; top:-7px; left:-7px; z-index:2;
@@ -145,10 +176,10 @@ function injectStyles() {
   .paper button.x::before { transform:translate(-50%, -50%) rotate(45deg); }
   .paper button.x::after { transform:translate(-50%, -50%) rotate(-45deg); }
   .paper .actions.end { justify-content:flex-end; margin-top:7px; }
-  .paper button.dismiss { padding-inline:10px; color:var(--muted); box-shadow:inset 0 0 0 1px rgba(28,26,22,.25);
+  .paper button.dismiss { padding-inline:10px; color:var(--muted); border:1px solid rgba(28,26,22,.25);
     /* fills from the end as the auto-dismiss timer runs down (--left: 1 → 0) */
     background:linear-gradient(to left, transparent calc(var(--left, 1) * 100%), rgba(28,26,22,.08) 0); }
-  .paper button.dismiss:hover { color:var(--ink); box-shadow:inset 0 0 0 1px rgba(28,26,22,.5); }
+  .paper button.dismiss:hover { color:var(--ink); border-color:rgba(28,26,22,.5); }
   .paper .status { font-size:9px; color:var(--accent); min-height:11px; margin-top:4px; }
   .paper .count { margin-inline-start:auto; font-size:8.5px; color:var(--muted); }
   /* the whole paper: a phone-shaped, scrolling edition, newest first */
@@ -241,7 +272,7 @@ function buildPost(p: Post): HTMLElement {
   const close = el("button", "dismiss", TB.dismiss);
   close.addEventListener("click", hidePost);
   const actions = el("div", "actions end");
-  actions.append(close);
+  actions.append(voteButton(p, "pill"), close);
   paper.append(head, el("div", "thin"), by, filler(), actions);
   return paper;
 }
@@ -346,7 +377,7 @@ export function compose() {
       const res = await fetch(`${ENDPOINT}/posts`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: text.value, name: host.state.name }),
+        body: JSON.stringify({ text: text.value, name: host.state.name, author: host.state.id }),
       });
       const body = await res.json().catch(() => ({}));
       if (res.status === 429) status.textContent = fmt(TB.slowDown, { sec: body.retryAfter ?? 60 });
@@ -355,6 +386,7 @@ export function compose() {
         host.spend(BB.postCost); // charged only once the post is in print
         closeComposer();
         const post = body.post as Post;
+        host.state.mine[post.id] = 0; // yours: the pet will tell you when it gets votes
         queue.length = 0; // your own headline goes to press first
         queue.push(post);
         host.state.seen = Math.max(host.state.seen, post.id);
@@ -407,6 +439,55 @@ function byline(p: Post, withDate: boolean) {
   return by;
 }
 
+/**
+ * ▲ and the count: a column beside a headline in the full edition, or a pill ("▲ vote 3") on the paper
+ * that pops up. Click to upvote (once; not your own headline): counts at once, undone if the press says no.
+ */
+function voteButton(p: Post, shape: "col" | "pill"): HTMLElement {
+  const b = el("button", `vote ${shape}`) as HTMLButtonElement;
+  const own = String(p.id) in host.state.mine;
+  const voted = () => host.state.voted.includes(p.id);
+  const paint = () => {
+    const n = String(p.votes ?? 0);
+    const label = shape === "pill" && !own ? (voted() ? TB.votedShort : TB.upvoteShort) : "";
+    b.replaceChildren(el("span", "arrow", "▲"), ...(label ? [el("span", "", label)] : []), el("b", "", n));
+    b.classList.toggle("on", voted());
+    b.classList.toggle("own", own);
+    b.title = own ? TB.ownPost : voted() ? TB.voted : TB.upvote;
+  };
+  b.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    if (own || voted() || !ENDPOINT) return;
+    const undo = () => {
+      host.state.voted = host.state.voted.filter((id) => id !== p.id);
+      p.votes = Math.max(0, (p.votes ?? 1) - 1);
+      paint();
+      host.save();
+    };
+    host.state.voted.push(p.id);
+    host.state.voted.splice(0, Math.max(0, host.state.voted.length - BB.maxVoted));
+    p.votes = (p.votes ?? 0) + 1;
+    paint();
+    b.animate([{ transform: "scale(1)" }, { transform: "scale(1.3)" }, { transform: "scale(1)" }], { duration: 260, easing: "ease-out" });
+    host.save();
+    try {
+      const res = await fetch(`${ENDPOINT}/posts/${p.id}/vote`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ voter: host.state.id }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || typeof body.votes !== "number") return undo();
+      p.votes = body.votes;
+      paint();
+    } catch {
+      undo();
+    }
+  });
+  paint();
+  return b;
+}
+
 export function openFeed() {
   if (feed) return;
   closeComposer();
@@ -446,8 +527,9 @@ export function openFeed() {
     const item = el("article");
     const head = el("div", "headline", p.text);
     if ([...p.text].length > 60) head.classList.add("long");
+    item.className = "votable";
     if (first && Date.now() - p.at < BB.breakingMin * 60_000) item.append(el("span", "stamp", TB.breaking));
-    item.append(head, byline(p, true));
+    item.append(head, byline(p, true), voteButton(p, "col"));
     list.insertBefore(item, note);
   };
   const load = async () => {
@@ -508,6 +590,37 @@ async function poll() {
     host.save();
   } catch (e) {
     console.warn("board poll failed", e); // offline: try again next time
+  }
+  checkVotes();
+}
+
+/** Did your headlines get votes since the pet last told you? One line for all of them. */
+async function checkVotes() {
+  const mine = host.state.mine;
+  if (!Object.keys(mine).length || !host.canTalk()) return; // snoozing: the news waits
+  try {
+    const res = await fetch(`${ENDPOINT}/mine?author=${host.state.id}`, { cache: "no-store" });
+    if (!res.ok) return;
+    const { posts } = (await res.json()) as { posts: { id: number; votes: number }[] };
+    let gained = 0, total = 0, headlines = 0;
+    // merge rather than replace: a headline posted while this was on its way isn't in the answer yet
+    const next: Record<string, number> = { ...host.state.mine };
+    for (const p of posts) {
+      const before = next[p.id] ?? p.votes;
+      if (p.votes > before) (gained += p.votes - before), (total = p.votes), headlines++;
+      next[p.id] = p.votes;
+    }
+    if (!posts.length) return;
+    // keep the latest 50 (the server answers about those)
+    const keep = Object.keys(next).map(Number).sort((a, b) => b - a).slice(0, 50);
+    host.state.mine = Object.fromEntries(keep.map((id) => [id, next[id]]));
+    host.save();
+    if (!gained) return;
+    host.notify(
+      headlines > 1 ? fmt(TB.votesMany, { n: gained }) : gained === 1 ? fmt(TB.voteOne, { total }) : fmt(TB.votesOne, { n: gained, total }),
+    );
+  } catch (e) {
+    console.warn("vote check failed", e);
   }
 }
 

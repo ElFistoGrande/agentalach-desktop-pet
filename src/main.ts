@@ -1284,6 +1284,11 @@ window.addEventListener("beforeunload", () => saveGame(game, Date.now()));
 startBoard({
   state: game.board,
   save: () => saveGame(game, Date.now()),
+  canTalk: () => !isSnoozing() && !transit,
+  notify: (line) => {
+    setState("happy", B.happyDurationSec);
+    say([line], 4);
+  },
   coins: () => game.currency,
   spend: (amount) => {
     game.currency = Math.max(0, game.currency - amount);
