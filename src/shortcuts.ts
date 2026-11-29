@@ -236,22 +236,22 @@ function injectStyles() {
   .shortcuts .sub { color:var(--muted); font-size:11px; margin-top:2px; }
   .shortcuts h4 { margin:0 0 5px; font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
   .shortcuts .row { display:flex; gap:6px; }
-  .shortcuts .app:hover, .shortcuts .app.first { background:rgba(255,255,255,.85); box-shadow:inset 0 0 0 1.5px var(--ink); }
-  .shortcuts .app.on { box-shadow:inset 0 0 0 2px var(--accent); }
+  .shortcuts .app:hover, .shortcuts .app.first { background:rgba(255,255,255,.85); border-color:var(--ink); }
+  .shortcuts .app.on { border-color:var(--accent); }
   .shortcuts input {
     all:unset; box-sizing:border-box; flex:1; min-width:0; height:28px; padding:0 9px; border-radius:8px;
-    background:#fff; box-shadow:inset 0 0 0 1px var(--edge); font-size:12px; cursor:text;
+    background:#fff; border:1px solid var(--edge); font-size:12px; cursor:text;
   }
   .shortcuts input.search { display:block; width:100%; }
   .shortcuts hr.sep { border:0; height:1px; margin:2px -14px; background:var(--edge); }
-  .shortcuts input:focus { box-shadow:inset 0 0 0 1.5px var(--ink); }
+  .shortcuts input:focus { border-color:var(--ink); }
   .shortcuts input::placeholder { color:var(--muted); opacity:.7; }
   .shortcuts .btn {
     all:unset; cursor:pointer; box-sizing:border-box; height:28px; padding:0 12px; border-radius:8px;
     font-weight:700; font-size:11.5px; background:var(--ink); color:var(--paper);
   }
   .shortcuts .btn:hover { filter:brightness(1.25); }
-  .shortcuts .btn.ghost { background:none; color:var(--accent); box-shadow:inset 0 0 0 1px currentColor; }
+  .shortcuts .btn.ghost { background:none; color:var(--accent); border:1px solid currentColor; }
   .shortcuts .err { color:var(--accent); font-size:10.5px; margin-top:4px; min-height:0; }
   .shortcuts .err:empty { display:none; }
   .shortcuts .list {
@@ -262,7 +262,8 @@ function injectStyles() {
   .shortcuts .list::-webkit-scrollbar { width:4px; }
   .shortcuts .list::-webkit-scrollbar-thumb { background:rgba(28,26,22,.3); border-radius:4px; }
   .shortcuts .app {
-    display:flex; align-items:center; gap:8px; height:30px; padding:0 3px; border-radius:7px; cursor:pointer;
+    display:flex; align-items:center; gap:8px; box-sizing:border-box; height:30px; padding:0 1px; border-radius:7px; cursor:pointer;
+    border:2px solid transparent; /* colored on hover / when picked; always there so rows don't shift */
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   }
   .shortcuts .app img, .shortcuts .app i { flex:none; width:22px; height:22px; }

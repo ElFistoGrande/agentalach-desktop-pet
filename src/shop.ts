@@ -116,10 +116,10 @@ function injectStyles() {
   .shop nav button {
     all:unset; cursor:pointer; box-sizing:border-box; display:inline-flex; align-items:center; gap:6px; flex:none;
     height:22px; padding-inline:10px; border-radius:999px; font:700 11px -apple-system, sans-serif; line-height:1;
-    color:var(--muted); box-shadow:inset 0 0 0 1px rgba(28,26,22,.2); transition:background .12s, color .12s;
+    color:var(--muted); border:1px solid rgba(28,26,22,.2); transition:background .12s, color .12s, border-color .12s;
   }
-  .shop nav button:hover { color:var(--ink); box-shadow:inset 0 0 0 1px rgba(28,26,22,.45); }
-  .shop nav button.on { background:var(--ink); color:var(--paper); box-shadow:none; }
+  .shop nav button:hover { color:var(--ink); border-color:rgba(28,26,22,.45); }
+  .shop nav button.on { background:var(--ink); color:var(--paper); border-color:var(--ink); }
   .shop .grid {
     flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr));
     grid-auto-rows:max-content; gap:8px; padding:4px 12px 12px; align-content:start;
@@ -129,12 +129,12 @@ function injectStyles() {
   .shop .grid::-webkit-scrollbar-thumb { background:rgba(28,26,22,.3); border-radius:4px; }
   .shop .card {
     cursor:pointer; box-sizing:border-box; position:relative; display:flex; flex-direction:column; align-items:center; outline:none;
-    padding:4px 4px 7px; border-radius:10px; background:var(--card); box-shadow:inset 0 0 0 1px var(--edge), 0 1px 0 rgba(0,0,0,.04);
-    transition:transform .12s, box-shadow .12s;
+    padding:2px 2px 5px; border-radius:10px; background:var(--card); border:2px solid var(--edge); box-shadow:0 1px 0 rgba(0,0,0,.04);
+    transition:transform .12s, box-shadow .12s, border-color .12s;
   }
   .shop .card[hidden] { display:none; }
-  .shop .card:hover { transform:translateY(-2px); box-shadow:inset 0 0 0 1.5px var(--ink), 0 4px 10px -4px rgba(0,0,0,.25); }
-  .shop .card.worn { box-shadow:inset 0 0 0 2px var(--worn); }
+  .shop .card:hover { transform:translateY(-2px); border-color:var(--ink); box-shadow:0 4px 10px -4px rgba(0,0,0,.25); }
+  .shop .card.worn { border-color:var(--worn); }
   .shop .card canvas { position:static; display:block; flex:none; width:${PREVIEW_W}px; height:${PREVIEW_H}px; }
   .shop .card > span { flex:none; }
   .shop .card .name { font-size:11px; font-weight:700; text-align:center; line-height:1.15; margin-top:1px; min-height:13px; }

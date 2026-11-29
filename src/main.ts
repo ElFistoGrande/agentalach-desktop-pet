@@ -461,7 +461,7 @@ function flashAmount() {
 const pullLength = (k: Token) => Math.hypot(k.pos.x - k.home.x, k.pos.y - k.home.y);
 
 function startToss() {
-  if (drag || transit || leap || isSnoozing()) return;
+  if (drag || transit || leap || isSnoozing() || token || aim) return; // one token at a time (tray / hotkey while one is out)
   token = newToken(spawnSpot({ x: petState.x, y: petState.groundY - PET_H / 2 }));
 }
 

@@ -134,12 +134,12 @@ function injectStyles() {
   .hotkey { display:flex; gap:6px; align-items:center; }
   .hotkey .rec {
     all:unset; box-sizing:border-box; flex:1; min-width:0; height:28px; padding:0 9px; border-radius:8px;
-    display:flex; align-items:center; background:#fff; box-shadow:inset 0 0 0 1px var(--edge);
+    display:flex; align-items:center; background:#fff; border:1px solid var(--edge);
     font-size:12px; cursor:pointer; color:var(--muted);
   }
   .hotkey .rec.set { color:var(--ink); font-weight:700; letter-spacing:.08em; font-size:13px; }
-  .hotkey .rec.on { box-shadow:inset 0 0 0 1.5px var(--accent); color:var(--accent); font-weight:600; letter-spacing:0; font-size:12px; }
-  .hotkey .rec:focus-visible { box-shadow:inset 0 0 0 1.5px var(--ink); }
+  .hotkey .rec.on { border-color:var(--accent); color:var(--accent); font-weight:600; letter-spacing:0; font-size:12px; }
+  .hotkey .rec:focus-visible { border-color:var(--ink); }
   `;
   document.head.appendChild(st);
 }
