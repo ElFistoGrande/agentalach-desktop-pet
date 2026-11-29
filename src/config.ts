@@ -1,5 +1,4 @@
 // Loads the data packs. Everything theme- or number-specific comes from here.
-import "@fontsource/frank-ruhl-libre/hebrew-700.css";
 import themeJson from "@theme/theme.json";
 import balanceJson from "@data/balance.json";
 
