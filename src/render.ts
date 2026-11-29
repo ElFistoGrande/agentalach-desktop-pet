@@ -413,6 +413,7 @@ function drawPart(ctx: CanvasRenderingContext2D, p: Part, at: At, s: number) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(p.rot ?? 0);
+    if (p.spin) ctx.scale(Math.cos((performance.now() / 1000) * p.spin * Math.PI * 2) || 1e-3, 1);
     ctx.globalAlpha *= p.alpha ?? 1;
     if (p.type === "logo") {
       drawLogo(ctx, p.logo!, p.w! * s, p.color);

@@ -224,6 +224,7 @@
       "head_classic": 0,
       "head_kippah": 1200,
       "head_durag": 500,
+      "head_propeller": 3000,
       "head_party": 4000,
       "head_shtreimel": 20000,
       "head_crown": 50000,
@@ -231,7 +232,9 @@
       "face_shades": 5000,
       "face_monocle": 9000,
       "neck_bowtie": 1800,
-      "neck_scarf": 3500
+      "neck_scarf": 3500,
+      "neck_diamonds": 12000,
+      "mouth_joint": 4200
     }
   },
   "panelDrag": {

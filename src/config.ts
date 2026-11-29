@@ -21,6 +21,7 @@ export interface Part {
   repeat?: number; step?: number; // draw `repeat` copies, each `step` further down
   logo?: string; alpha?: number; // logo parts: id from theme.logos (w = width); any part: drawn at this opacity
   group?: string; // shop head items hide parts by group (e.g. the default "hat")
+  spin?: number; // turns per second around the vertical axis (seen from the front: width swings through 0), e.g. a propeller
 }
 /** Vector logo: one SVG path (`d` string) in a width×height box. */
 export interface Logo { path: string; width: number; height: number }
