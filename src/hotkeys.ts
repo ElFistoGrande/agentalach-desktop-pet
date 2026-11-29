@@ -18,7 +18,9 @@ let pausing: Promise<void> | null = null; // while recording, ours are off, so p
 
 // ---- accelerators ---------------------------------------------------------------------------------
 const MODS = ["Control", "Alt", "Shift", "Super"] as const;
-const MOD_GLYPH: Record<string, string> = { Control: "⌃", Alt: "⌥", Shift: "⇧", Super: "⌘" };
+const MOD_GLYPH: Record<string, string> = navigator.userAgent.includes("Windows NT")
+  ? { Control: "Ctrl+", Alt: "Alt+", Shift: "Shift+", Super: "Win+" }
+  : { Control: "⌃", Alt: "⌥", Shift: "⇧", Super: "⌘" };
 const KEY_GLYPH: Record<string, string> = {
   Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Backslash: "\\", Semicolon: ";", Quote: "'",
   Comma: ",", Period: ".", Slash: "/", Backquote: "`", Space: "Space", Enter: "↩", Tab: "⇥", Backspace: "⌫",

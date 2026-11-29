@@ -98,6 +98,11 @@ export interface Theme {
 }
 
 export const theme = themeJson as unknown as Theme;
+if (navigator.userAgent.includes("Windows NT")) {
+  theme.text.shortcuts.editHint = theme.text.shortcuts.editHint.replace("⌥", "Alt");
+  theme.text.shortcuts.keyHint = theme.text.shortcuts.keyHint.replace("⌫", "Backspace");
+  theme.text.hotkeys.needModifier = theme.text.hotkeys.needModifier.replace("⌘, ⌃ or ⌥", "Win, Ctrl or Alt");
+}
 
 const logoPaths: Record<string, Path2D> = {};
 /** Fill a theme logo centered at (0, 0) at the given width, keeping its aspect ratio. */

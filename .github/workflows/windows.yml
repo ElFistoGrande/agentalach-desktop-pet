@@ -16,10 +16,40 @@ jobs:
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
       - run: npm ci
-      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib
+      - run: npm run build
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib --release
       - run: npm run tauri build -- --bundles nsis
         env:
           PET_SAVE_KEY: ${{ secrets.PET_SAVE_KEY }}
+      - name: Launch the installed pet and verify a signed autosave
+        shell: pwsh
+        run: |
+          $setup = Get-Item src-tauri/target/release/bundle/nsis/*-setup.exe
+          $destination = Join-Path $env:RUNNER_TEMP 'PetSmoke'
+          $install = Start-Process $setup.FullName -ArgumentList "/S /D=$destination" -Wait -PassThru
+          if ($install.ExitCode) { throw "Setup exited with $($install.ExitCode)" }
+          $exe = Get-Item "$destination/desktop-pet.exe"
+          $pet = Start-Process $exe.FullName -PassThru
+          try {
+            $save = Join-Path $env:APPDATA 'dev.local.desktop-pet/save.json'
+            $deadline = (Get-Date).AddSeconds(90)
+            while (!(Test-Path $save) -and (Get-Date) -lt $deadline) {
+              if ($pet.HasExited) { throw "Pet exited with $($pet.ExitCode)" }
+              Start-Sleep -Seconds 1
+            }
+            $record = Get-Content $save -Raw | ConvertFrom-Json
+            $state = $record.save | ConvertFrom-Json
+            if ($record.sig -notmatch '^[0-9a-f]{64}@v4
+        with:
+          name: Agentalach-Windows-x64
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+ -or !$state.saveVersion) {
+              throw "Expected a signed game save"
+            }
+          } finally {
+            if (!$pet.HasExited) { Stop-Process -Id $pet.Id }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: Agentalach-Windows-x64
