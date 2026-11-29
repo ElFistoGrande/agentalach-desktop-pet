@@ -528,7 +528,7 @@ function stepToss(dt: number): boolean {
       say([pick(T.tossCatch as string[])]);
       feedToken(game); // a caught token is a snack: hunger (and the rest a bit) goes up, and it pays a coin
       showNeedsGain();
-      emit("pet");
+      emit("coin", TB.catchCoins); // "+1" in the token's gold: it paid a coin
       saveGame(game, Date.now());
       updateTray();
     }
@@ -654,13 +654,16 @@ function portalView(): { mask: (PortalShape & { keep: "above" | "below" }) | nul
 
 // ---- floating emotes (e.g. a heart when petted): detached from the pet, drift up, wiggle, fade --
 const PB2 = balance.particles;
-const particles: { id: string; x: number; y: number; t: number; phase: number }[] = [];
+const particles: { id: string; text: string; x: number; y: number; t: number; phase: number }[] = [];
 
-function emit(id: string) {
-  if (!theme.particles[id]) return;
+/** `n` fills a "{n}" in the glyph (e.g. "+{n}" coins). */
+function emit(id: string, n?: number) {
+  const P = theme.particles[id];
+  if (!P) return;
   const p = theme.pet;
   const headY = petState.groundY - FOOT_PAD - petState.air - p.size * p.body.height;
-  particles.push({ id, x: petState.x + p.size * 0.35, y: headY, t: 0, phase: Math.random() * Math.PI * 2 });
+  const text = fmt(P.glyph, { n: n ?? 1 });
+  particles.push({ id, text, x: petState.x + p.size * 0.35, y: headY, t: 0, phase: Math.random() * Math.PI * 2 });
 }
 
 function stepParticles(dt: number) {
@@ -683,10 +686,11 @@ function drawParticles(c: CanvasRenderingContext2D) {
     c.textAlign = "center";
     c.textBaseline = "middle";
     c.lineWidth = 3;
-    c.strokeStyle = "#ffffff";
-    c.strokeText(P.glyph, 0, 0);
+    c.lineJoin = "round";
+    c.strokeStyle = P.outline ?? "#ffffff";
+    c.strokeText(q.text, 0, 0);
     c.fillStyle = P.color;
-    c.fillText(P.glyph, 0, 0);
+    c.fillText(q.text, 0, 0);
     c.restore();
   }
 }

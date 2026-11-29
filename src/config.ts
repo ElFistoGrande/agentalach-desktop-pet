@@ -71,7 +71,7 @@ export interface Theme {
   needs: Record<string, { name: string; color: string }>;
   hud: { panel: string; text: string; track: string };
   logos: Record<string, Logo>;
-  particles: Record<string, { glyph: string; color: string; size: number }>; // floating emotes by event ID
+  particles: Record<string, { glyph: string; color: string; size: number; outline?: string }>; // floating emotes by event ID ({n} in a glyph = an amount)
   token: { color: string; edge: string; shine: string; radius: number; logo: { id: string; color: string; size: number; highlight?: string } };
   toss: { aimColor: string; flashColor: string };
   menu: { slotFill: string; slotFillActive: string; ring: string; emptyRing: string; labelBg: string; labelText: string };

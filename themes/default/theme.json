@@ -633,6 +633,12 @@
       "glyph": "♥",
       "color": "#ff5f9e",
       "size": 18
+    },
+    "coin": {
+      "glyph": "+{n}",
+      "color": "#f7c948",
+      "outline": "#8a5a0c",
+      "size": 20
     }
   },
   "board": {
