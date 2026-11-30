@@ -1,0 +1,58 @@
+name: Verify installed Windows updater
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - name: Build a client with an older installed version
+        shell: pwsh
+        run: |
+          '{"version":"0.0.1"}' | Set-Content -Encoding utf8NoBOM probe-version.json
+          npm run tauri build -- --config probe-version.json --bundles nsis
+      - name: Exercise the production update feed and preserve the original pet
+        shell: pwsh
+        run: |
+          $upstream = Invoke-RestMethod 'https://api.github.com/repos/IBLabs/agentalach-desktop-pet/releases/latest'
+          $expected = $upstream.tag_name.TrimStart('v')
+          $config = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          $manifest = Invoke-RestMethod $config.plugins.updater.endpoints[0]
+          if ($manifest.version -ne $expected) { throw 'The Windows feed does not yet match upstream' }
+          $setup = Get-Item src-tauri/target/release/bundle/nsis/*-setup.exe
+          $destination = Join-Path $env:LOCALAPPDATA 'Agentalach'
+          $install = Start-Process $setup.FullName -ArgumentList "/S /D=$destination" -Wait -PassThru
+          if ($install.ExitCode) { throw "Probe setup exited $($install.ExitCode)" }
+          $exe = Join-Path $destination Agentalach.exe
+          if ((Get-Item $exe).VersionInfo.ProductVersion -notmatch '^0\.0\.1(\.|$)') { throw 'Probe version is not 0.0.1' }
+          $probe = Start-Process $exe -PassThru
+          $save = Join-Path $env:APPDATA 'dev.local.desktop-pet/save.json'
+          $deadline = (Get-Date).AddMinutes(4)
+          $originalId = $null
+          while ((Get-Date) -lt $deadline) {
+            if (Test-Path $save) {
+              $state = ((Get-Content $save -Raw | ConvertFrom-Json).save | ConvertFrom-Json)
+              if (!$originalId) { $originalId = $state.board.id }
+              if ($originalId -and $state.board.id -ne $originalId) { throw 'Update replaced the pet identity' }
+            }
+            if ((Test-Path $exe) -and (Get-Item $exe).VersionInfo.ProductVersion -match ('^' + [regex]::Escape($expected) + '(\.|$)')) {
+              $new = Get-Process -Name Agentalach -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $probe.Id -and $_.Path -eq $exe }
+              if ($new -and $originalId -and $state.lastSeen -ge ([DateTimeOffset]$new.StartTime).ToUnixTimeMilliseconds()) {
+                Write-Output "Verified an automatic update from 0.0.1 to $expected, restart, and a fresh save for the same pet."
+                exit 0
+              }
+            }
+            Start-Sleep -Seconds 1
+          }
+          throw "Timed out waiting for the installed app to upgrade to $expected, restart and save"
