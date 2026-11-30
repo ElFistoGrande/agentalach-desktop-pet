@@ -43,3 +43,22 @@ pub fn run(kind: &str, target: &str) -> Result<(), String> {
     let result = unsafe { ShellExecuteW(0, ptr::null(), wide.as_ptr(), ptr::null(), ptr::null(), 1) };
     if result > 32 { Ok(()) } else { Err(format!("Windows could not open the shortcut ({result})")) }
 }
+
+/// Read the current output level. This meter exposes amplitude without recording any samples.
+pub fn output_active() -> bool {
+    use windows::Win32::{
+        Media::Audio::{eMultimedia, eRender, Endpoints::IAudioMeterInformation, IMMDeviceEnumerator, MMDeviceEnumerator},
+        System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED},
+    };
+    unsafe {
+        let init = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let peak = (|| -> windows::core::Result<f32> {
+            let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            let device = devices.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
+            let meter: IAudioMeterInformation = device.Activate(CLSCTX_ALL, None)?;
+            meter.GetPeakValue()
+        })();
+        if init.is_ok() { CoUninitialize(); }
+        peak.unwrap_or_default() > 0.0001
+    }
+}

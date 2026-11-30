@@ -320,6 +320,14 @@ fn run_shortcut(kind: String, target: Option<String>) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn audio_playing() -> bool {
+    #[cfg(windows)]
+    { windows_shell::output_active() }
+    #[cfg(not(windows))]
+    { false }
+}
+
+#[tauri::command]
 fn quit_app(app: AppHandle) {
     app.exit(0);
 }
@@ -401,7 +409,6 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
         items.push(dev);
     }
     items.push(&sep2);
-    #[cfg(not(windows))]
     items.push(&update);
     items.extend([&restart as &dyn IsMenuItem<Wry>, &quit]);
     let menu = Menu::with_items(app, &items)?;
@@ -789,6 +796,7 @@ fn watch_displays(app: AppHandle, win: WebviewWindow) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -829,7 +837,8 @@ pub fn run() {
             dock_insets,
             set_over_dock,
             restart_app,
-            quit_app
+            quit_app,
+            audio_playing
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

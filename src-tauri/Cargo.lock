@@ -626,7 +626,7 @@ dependencies = [
 
 [[package]]
 name = "desktop-pet"
-version = "0.3.14"
+version = "0.3.16"
 dependencies = [
  "hex",
  "hmac",
@@ -640,6 +640,7 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "tauri-plugin-process",
  "tauri-plugin-updater",
+ "windows",
 ]
 
 [[package]]

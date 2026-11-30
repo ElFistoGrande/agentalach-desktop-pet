@@ -3,7 +3,7 @@ import themeJson from "@theme/theme.json";
 import balanceJson from "@data/balance.json";
 
 export type StateId =
-  | "idle" | "walk" | "sleep" | "eat" | "happy" | "sulk" | "lift" | "held" | "land" | "leap" | "catch";
+  | "idle" | "walk" | "sleep" | "eat" | "happy" | "sulk" | "lift" | "held" | "land" | "leap" | "catch" | "listen";
 export type Eyes = "open" | "closed" | "happy" | "sad";
 
 export type Mouth = "smile" | "frown" | "open" | "flat";
@@ -28,9 +28,9 @@ export interface Part {
 /** Vector logo: one SVG path (`d` string) in a width×height box. */
 export interface Logo { path: string; width: number; height: number }
 export interface Animation { fps: number; body: string; frames: Frame[]; loop?: boolean; hang?: boolean;
-  outline?: { color: string; width: number } }
+  outline?: { color: string; width: number }; parts?: Part[] }
 // loop: false = play once and hold the last frame; hang: true = body hangs from pet.grabAnchor (carried);
-// outline = solid border around the whole pet silhouette
+// outline = solid border around the whole pet silhouette; parts = drawn over everything else (props like headphones)
 
 export interface PortalStyle {
   outline?: string; // carried pet's border while it's over this portal's drop zone

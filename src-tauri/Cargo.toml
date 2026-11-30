@@ -1,6 +1,6 @@
 [package]
 name = "desktop-pet"
-version = "0.3.14"
+version = "0.3.16"
 edition = "2021"
 
 [lib]
@@ -17,6 +17,9 @@ hmac = "0.12"
 sha2 = "0.10"
 hex = "0.4"
 tauri-plugin-process = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Media_Audio_Endpoints", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

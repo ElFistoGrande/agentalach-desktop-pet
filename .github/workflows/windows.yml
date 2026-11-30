@@ -1,5 +1,13 @@
 name: Windows installer
 on:
+  workflow_call:
+    inputs:
+      revision:
+        required: true
+        type: string
+    secrets:
+      PET_SAVE_KEY:
+        required: false
   workflow_dispatch:
   push:
     branches: [main, windows-desktop-port]
@@ -10,6 +18,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24

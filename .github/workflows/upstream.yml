@@ -1,0 +1,131 @@
+name: Upstream Windows release
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+permissions: {}
+concurrency:
+  group: upstream-windows-release
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.port.outputs.tag }}
+      revision: ${{ steps.port.outputs.revision }}
+      candidate: ${{ steps.port.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Integrate the latest original release with the Windows port
+        id: port
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          original=IBLabs/agentalach-desktop-pet
+          tag=$(gh api "repos/$original/releases/latest" --jq .tag_name)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          releases=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100")
+          if jq -e --arg tag "$tag" 'any(.[]; .tag_name == $tag and (.draft | not) and any(.assets[]; .name == "latest.json"))' <<< "$releases" >/dev/null; then
+            echo "$tag already has a signed Windows release"
+            exit 0
+          fi
+          git fetch --no-tags "https://github.com/$original.git" "refs/tags/$tag"
+          upstream=$(git rev-parse 'FETCH_HEAD^{commit}')
+          previous=$(git merge-base HEAD "$upstream")
+          if ! git merge-base --is-ancestor "$upstream" HEAD; then
+            if git diff "$previous" "$upstream" -- 'src-tauri/src/*.rs' | grep -E '^\+.*(target_os = "macos"|kind = "framework"|objc2::)' >/dev/null; then
+              echo "::error::The original release adds native platform code. Port that change on main, then rerun."
+              exit 1
+            fi
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git merge --no-commit --no-ff "$upstream" || git rev-parse --verify MERGE_HEAD
+            git restore --source=HEAD --staged --worktree -- README.md .github
+            if git ls-files --error-unmatch install.sh >/dev/null 2>&1; then
+              git restore --source=HEAD --staged --worktree -- install.sh
+            fi
+            config=src-tauri/tauri.conf.json
+            if ! git diff --quiet --diff-filter=U -- "$config"; then
+              diff <(git show "$previous:$config" | jq -S 'del(.version)') <(git show "$upstream:$config" | jq -S 'del(.version)')
+              git show "HEAD:$config" | jq --arg v "${tag#v}" '.version=$v' > "$config"
+              git add "$config"
+            fi
+            conflicts=$(git diff --name-only --diff-filter=U)
+            if [[ -n "$conflicts" ]]; then echo "::error::Windows port conflicts: $conflicts"; exit 1; fi
+            git commit -m "Integrate original $tag with the Windows port"
+          fi
+          jq -e --arg v "${tag#v}" '.version == $v and .productName == "Agentalach" and .mainBinaryName == "Agentalach" and .bundle.targets == ["nsis"]' src-tauri/tauri.conf.json
+          jq -e --arg v "${tag#v}" '.version == $v' package.json
+          diff <(git show origin/main:src-tauri/tauri.conf.json | jq -S .plugins.updater) <(jq -S .plugins.updater src-tauri/tauri.conf.json)
+          if [[ $(git rev-parse HEAD) != $(git rev-parse origin/main) ]]; then
+            branch="ci/windows-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            git push origin "HEAD:refs/heads/$branch"
+            echo "candidate=$branch" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  test:
+    needs: prepare
+    if: needs.prepare.outputs.revision != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/windows.yml
+    with:
+      revision: ${{ needs.prepare.outputs.revision }}
+    secrets:
+      PET_SAVE_KEY: ${{ secrets.PET_SAVE_KEY }}
+  publish:
+    needs: [prepare, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+      REVISION: ${{ needs.prepare.outputs.revision }}
+      CANDIDATE: ${{ needs.prepare.outputs.candidate }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Agentalach-Windows-x64
+          path: installer
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install the pinned signing tool
+        run: npm install --prefix "$RUNNER_TEMP/signing" --no-audit --no-fund @tauri-apps/cli@2.12.6
+      - name: Sign the tested installer and bind its version
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.WINDOWS_UPDATER_SIGNING_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          set -euo pipefail
+          files=(installer/*-setup.exe)
+          [[ ${#files[@]} == 1 && -f "${files[0]}" ]]
+          cp "${files[0]}" Agentalach-x64-setup.exe
+          "$RUNNER_TEMP/signing/node_modules/.bin/tauri" signer sign --app-version "${TAG#v}" Agentalach-x64-setup.exe
+          zip -j Agentalach-Windows-x64.zip Agentalach-x64-setup.exe
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/Agentalach-x64-setup.exe"
+          jq -n --arg v "${TAG#v}" --arg url "$url" --arg sig "$(cat Agentalach-x64-setup.exe.sig)" --arg now "$(date -u +%FT%TZ)" '{version:$v,pub_date:$now,platforms:{"windows-x86_64":{url:$url,signature:$sig}}}' > latest.json
+      - name: Promote the validated revision and publish all assets together
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$current" != "$REVISION" ]]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" -f sha="$REVISION" -F force=false
+          fi
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft,targetCommitish | jq -e --arg sha "$REVISION" '.isDraft and .targetCommitish == $sha'
+          else
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$REVISION" --draft --title "Agentalach ${TAG#v} for Windows" --notes "Windows port of https://github.com/IBLabs/agentalach-desktop-pet/releases/tag/$TAG. Extract the ZIP and run setup. Versions with the updater will check for this signed installer automatically."
+          fi
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber Agentalach-Windows-x64.zip Agentalach-x64-setup.exe Agentalach-x64-setup.exe.sig latest.json
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false --latest
+          if [[ -n "$CANDIDATE" ]]; then gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$CANDIDATE"; fi

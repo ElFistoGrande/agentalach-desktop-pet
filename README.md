@@ -6,6 +6,8 @@ Agentalach is a desktop pet that lives above the Windows taskbar. Click to pet i
 
 [Download the latest Windows x64 ZIP](https://github.com/ElFistoGrande/agentalach-desktop-pet/releases/latest/download/Agentalach-Windows-x64.zip). Quit any running copy from its notification-area icon, extract the ZIP, and run the setup executable. Launch **Agentalach** from the Start menu. Your pet’s progress is stored in `%APPDATA%\dev.local.desktop-pet`.
 
+Version 0.3.16 and later check the original IBLabs release feed, download the matching signed Windows installer when available, and save progress before restarting at an idle moment. Use **Check for Updates** in the notification-area menu to update immediately. Install this version manually once if upgrading from 0.3.14.
+
 ## Develop on Windows
 
 Install Node.js 24, stable Rust with the MSVC toolchain, Microsoft C++ Build Tools with the **Desktop development with C++** workload, and the WebView2 Runtime. From the repository root, run:
@@ -139,7 +141,9 @@ newspaper slot (slot 2) opens a blank front page above the pet: type the headlin
 paper's price), charged only once the post is accepted; the send button dims when you can't afford it.
 This is enforced by the pet, not the server. Every pet polls the board (`board.pollSec`) and spins each
 new post in as a miniature front page of *הפשקביל* floating above the pet for `board.showSec`
-(hover to keep it up; the "סגירה" button closes it early and fills up as its time runs out). A pet that was away only shows the latest `board.maxBacklog`;
+(hover to keep it up; the "סגירה" button closes it early and fills up as its time runs out). Drag a paper
+off the pet to detach it: it stays where you drop it (no timer, visible while the pet is away) until
+you close it, and the next headline can pop up above the pet meanwhile. A pet that was away only shows the latest `board.maxBacklog`;
 a brand-new pet shows just the current headline. Posts under `board.breakingMin` old get a "מבזק" stamp.
 The stacked-papers slot opens the whole paper: a phone-shaped (`board.feedWidthPx` ×
 `board.feedAspect`) scrolling edition with every post on the board, newest first, loading older
@@ -147,7 +151,7 @@ issues `board.feedPage` at a time as you scroll. The composer and the full editi
 Look: `board` in the theme; words: `text.board`; numbers and the server URL: `board` in `balance.json`.
 
 **Upvotes.** Every headline has a ▲ with its count: a column beside it in the full edition, a "להצביע"
-pill next to "סגירה" on the paper that pops up. One vote per pet, no taking it back, and not on your own
+pill next to "סגירה" on the paper that pops up (with a "כתוב" button that opens the composer, disabled on your own headlines). One vote per pet, no taking it back, and not on your own
 headlines (those show the count only). Each pet has a random id in its save (`board.id`, never shown);
 it signs the pet's votes and its own headlines. On every poll the pet asks `/mine` for the vote counts of
 its headlines and, if they went up, says so (one line for all of them; waits while it's snoozing). The
@@ -176,6 +180,16 @@ the worker that needs them): `npm run migrate:remote` adds upvotes (`0001_votes.
 worker before releasing a pet that uses it.
 
 For local board testing, run `npm run db:local` and `npm run dev` from the `server` folder. In a second PowerShell window at the repository root, set `$env:VITE_BOARD_URL = 'http://localhost:8787'` and run `npm run tauri dev`. A git-ignored `server/.dev.vars` can override worker settings during development.
+
+## Listening to music
+
+While sound is playing, the pet now and then puts on headphones and bobs along with its eyes closed,
+notes floating up (the `listen` state: animation `groove` in the theme, whose `parts` are the headphones;
+notes are the `note` / `note2` particles). The pet checks Windows every `music.pollSec` whether anything is
+playing on the default output device using the Windows audio output meter. That can't tell music from a
+video or a call, so sound has to keep going for `music.minPlayingSec` first. Then, whenever the pet
+picks its next behavior, it listens (whatever its needs, unless one is under `music.unlessNeedBelow`) with chance `music.chance` for `music.listenSec`, and not again
+for `music.cooldownSec` after that. It stops when the sound stops. Numbers: `music` in `balance.json`.
 
 ## Snooze portal
 
@@ -224,9 +238,7 @@ To rebalance the game, edit `data/balance.json`.
 
 ## Releasing a new version
 
-1. Update the version in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, and `src-tauri/tauri.conf.json`.
-2. Push the release commit to `main`. The **Windows installer** workflow tests the native code, builds the x64 installer, installs it, and checks that the pet launches and writes a signed save.
-3. Tag the tested commit and attach its **Agentalach-Windows-x64.zip** workflow artifact to the corresponding GitHub Release. Keep that asset name so the installation link above continues to work.
+The **Upstream Windows release** workflow checks the latest stable release of [the original project](https://github.com/IBLabs/agentalach-desktop-pet/releases) every six hours and on manual dispatch. It integrates that tag with the Windows port, builds and installs the candidate on Windows, and publishes a version-bound signature, update manifest, setup executable, and installer ZIP. Upstream changes that conflict with Windows code require a porting commit before publication. The app verifies the signature with the public key embedded in the installed executable. Keep the existing Windows signing key when publishing future versions.
 
 If the save format changes, add a migration in `src/save.ts`.
 

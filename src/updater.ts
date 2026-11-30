@@ -14,7 +14,17 @@ function poll(): Promise<boolean> {
   if (ready || import.meta.env.DEV) return Promise.resolve(true); // dev builds never update themselves
   inflight ??= (async () => {
     try {
-      const update = await check();
+      const release = await fetch("https://api.github.com/repos/IBLabs/agentalach-desktop-pet/releases/latest", {
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!release.ok) throw new Error(`Upstream release lookup failed (${release.status})`);
+      const { tag_name: tag } = await release.json();
+      if (typeof tag !== "string" || !/^v\d+\.\d+\.\d+$/.test(tag)) throw new Error("Invalid upstream version");
+      const update = await check({ timeout: 15_000 });
+      if (update && tag !== `v${update.version}`) {
+        await update.close();
+        return true; // The corresponding Windows build is still being prepared.
+      }
       if (update) {
         found?.(update.version);
         await update.download();
