@@ -100,31 +100,34 @@ the clock ends it ("combo ✕"). Look: `toss.combo` and `particles.combo` / `par
 
 ## Signed saves
 
-The save file is `{"save": "<game JSON>", "alg": "p256", "key": "enclave"|"software", "pub": "<hex>", "sig": "<hex>"}`:
-an ECDSA P-256 signature over the game JSON, made and checked by the Rust side (`save_sign.rs`) with a
-key that belongs to this device. There is no key in the app any more, so nothing to dig out of the
-binary, and a save signed on one Mac proves nothing on another.
+The save file is `{"save": "<game JSON>", "alg": "p256", "pub": "<hex>", "sig": "<hex>"}`: an ECDSA
+P-256 signature over the game JSON, made and checked by the Rust side (`save_sign.rs`) with a key that
+was generated inside this Mac's Secure Enclave (Apple silicon, T2 Intel) and never leaves it.
+`save-key.json` next to the save (`save-key-dev.json` for dev builds) holds only the enclave's wrapped
+handle to that key, which is useless on any other Mac. There is no fallback: on a Mac without a Secure
+Enclave (a VM, an Intel Mac without a T2 chip) the pet runs but nothing is saved or loaded.
 
-- **`enclave`** (Apple silicon and T2 Intel Macs): the key is generated inside the Secure Enclave and
-  never leaves it. `save-key.json` next to the save (`save-key-dev.json` for dev builds) holds only the
-  enclave's wrapped handle to it, which is useless on any other Mac.
-- **`software`** (Intel Macs without a T2 chip, VMs, other platforms): a plain P-256 key in the same
-  file. A Mac that has an enclave never uses or accepts this path as its own.
+The public key the app trusts is derived from the device key on every launch, never read from the
+save; the `pub` in the file only tells "signed by another device" apart from "edited".
 
-The app prints which one it uses at launch (`[save] signing saves with this device's … key`), and
-`load_save` returns it as `signer`. The public key the app trusts is derived from the device key on
-every launch, never read from the save; the `pub` in the file only tells "signed by another device"
-apart from "edited".
-
-What `load_save` reports, and what the game does with it (`loadGame` in `src/save.ts`):
+What `load_save` reports (also logged as `[save] loaded: …`), and what the game does with it
+(`loadGame` in `src/save.ts`):
 
 | status | meaning | result |
 | --- | --- | --- |
-| `ok` | signed by this device's key | loaded as is |
+| `ok` | signed by this Mac's key | loaded as is |
 | `tampered` | bad or missing signature | keeps position, name, board and shortcuts; progression starts over; the pet says `text.saveTampered` |
-| `moved` | properly signed, but by another device's key (Migration Assistant, a restored backup, a lost key file) | keeps everything, coins capped at `save.legacyMaxCoins`; says `text.saveMoved`; re-signed with this device's key on the next save |
-| `hmac` | the old HMAC format (save versions 5–9), on an install that hasn't written a device-signed save yet | taken over in full, once |
+| `moved` | properly signed, but by another device's key (Migration Assistant, a restored backup, a lost key file) | keeps everything, coins capped at `save.legacyMaxCoins`; says `text.saveMoved`; re-signed with this Mac's key on the next save |
+| `hmac` | the old HMAC format (save versions 5–9) with a valid HMAC, on an install that hasn't written a device-signed save yet | taken over in full, once |
 | `unsigned` | plain JSON from before signing (save versions 1–4) | accepted, coins capped at `save.legacyMaxCoins` |
+
+**The old HMAC key is still in the app, for now.** Up to v0.3.16 saves were signed with a key baked in
+at build time (`PET_SAVE_KEY`, 64 hex chars; the CI secret of the same name; without it builds use a
+public dev key). Nothing is signed with it any more, but it stays, verify-only, so those saves can be
+checked before the device key takes them over. While it is there, someone who digs it out of the
+binary can still forge an old-format save and have it taken over by deleting `save-key.json`. Once
+players have updated, remove the `hmac` case in `check_save`, `old_mac`, the key embedding in
+`build.rs` and `PET_SAVE_KEY` in `release.yml`.
 
 **What this does not stop.** The app is ad-hoc signed (no Apple Developer ID), so macOS can't tie the
 enclave key to the app: a keychain-bound key needs a team-signed app and otherwise fails with
@@ -132,16 +135,13 @@ enclave key to the app: a keychain-bound key needs a team-signed app and otherwi
 
 - hand `save-key.json` to a short script that asks the enclave to sign an edited save (the key can't be
   copied out, but any process running as that user can use it);
-- delete `save-key.json` and drop in an old-format (`hmac`) save, which is taken over unchecked because
-  the old HMAC key is gone from the app. Remove the `hmac` case from `check_save` once players have
-  updated to close this;
 - sign a save with a key of their own, which loads as `moved` (everything but the coin cap);
 - patch the app itself.
 
-It stops hand edits, and there is no longer one extracted key that forges saves for everyone. With a
+It stops hand edits, and once the old key is removed there is no key to extract at all. With a
 Developer ID signature (plus hardened runtime), the key could live in the data protection keychain
-under the team's access group: then only the genuine app could use or replace it, and the first and
-third attacks above would go away.
+under the team's access group: then only the genuine app could use or replace it, and the first two
+attacks above would go away.
 
 ## Pie menu
 

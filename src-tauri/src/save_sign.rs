@@ -1,64 +1,21 @@
 //! Signed saves. The save file is
-//! `{"save": "<game json>", "alg": "p256", "key": "enclave"|"software", "pub": "<hex>", "sig": "<hex>"}`:
-//! an ECDSA P-256 signature (DER) over the game JSON, made with a key that belongs to this device.
-//!
-//! Two kinds of key, and the file says which one signed it:
-//! * `enclave`: generated inside the Mac's Secure Enclave (Apple silicon, T2 Intel). The private key
-//!   never leaves the chip; what we keep on disk is the enclave's wrapped handle to it, useless on any
-//!   other Mac.
-//! * `software`: a plain P-256 key in the key file, for Macs without an enclave (older Intel, VMs)
-//!   and other platforms. Anyone who can read that file can sign, so this only stops casual edits.
+//! `{"save": "<game json>", "alg": "p256", "pub": "<hex>", "sig": "<hex>"}`:
+//! an ECDSA P-256 signature (DER) over the game JSON, made by a key that was generated inside this
+//! Mac's Secure Enclave (Apple silicon, T2 Intel) and never leaves it. What we keep on disk is the
+//! enclave's wrapped handle to that key, useless on any other Mac. There is no fallback: without a
+//! Secure Enclave the key can't be opened and saves are neither loaded nor written.
 //!
 //! The trusted public key is never read from disk: it is derived from the device key each launch, and
 //! the `pub` in the save file only serves to tell "signed by another device" apart from "edited".
 //! See "Signed saves" in the README for what this does and does not protect against.
 
-use p256::ecdsa::{
-    signature::{Signer as _, Verifier as _},
-    Signature, SigningKey, VerifyingKey,
-};
+use hmac::{Hmac, Mac};
+use p256::ecdsa::{signature::Verifier as _, Signature, VerifyingKey};
+use sha2::Sha256;
 use std::{fs, path::Path};
 
 /// Signed bytes = this prefix + the game JSON, so the key can't be tricked into signing anything else.
 const DOMAIN: &[u8] = b"desktop-pet save v2\n";
-
-pub enum Signer {
-    #[cfg(target_os = "macos")]
-    Enclave(enclave::Key),
-    Software(SigningKey),
-}
-
-impl Signer {
-    /// "enclave" or "software": which path this device is on.
-    pub fn kind(&self) -> &'static str {
-        match self {
-            #[cfg(target_os = "macos")]
-            Signer::Enclave(_) => "enclave",
-            Signer::Software(_) => "software",
-        }
-    }
-
-    /// Public key, SEC1 uncompressed (65 bytes).
-    pub fn public(&self) -> Vec<u8> {
-        match self {
-            #[cfg(target_os = "macos")]
-            Signer::Enclave(k) => k.public.clone(),
-            Signer::Software(k) => k.verifying_key().to_encoded_point(false).as_bytes().to_vec(),
-        }
-    }
-
-    /// DER ECDSA signature over SHA-256 of `msg`.
-    fn sign(&self, msg: &[u8]) -> Result<Vec<u8>, String> {
-        match self {
-            #[cfg(target_os = "macos")]
-            Signer::Enclave(k) => k.sign(msg),
-            Signer::Software(k) => {
-                let sig: Signature = k.sign(msg);
-                Ok(sig.to_der().as_bytes().to_vec())
-            }
-        }
-    }
-}
 
 fn verify(public: &[u8], msg: &[u8], sig_der: &[u8]) -> bool {
     let (Ok(key), Ok(sig)) = (VerifyingKey::from_sec1_bytes(public), Signature::from_der(sig_der)) else {
@@ -71,24 +28,38 @@ fn message(json: &str) -> Vec<u8> {
     [DOMAIN, json.as_bytes()].concat()
 }
 
-// ---- the device key file: {"kind": "enclave"|"software", "key": "<hex>", "sealed": bool} ----------
-// `key` is the enclave's wrapped handle, or the software private key. `sealed` flips to true once
-// this install has written a save with the device key; from then on saves in the old HMAC format
-// are no longer taken over (see `check_save`).
+// ---- the old HMAC key: verify-only, TEMPORARY ---------------------------------------------------
+// Saves up to v0.3.16 were `{"save", "sig": hex HMAC-SHA256}` under a key baked in at build time
+// (build.rs, PET_SAVE_KEY). Nothing is signed with it any more; it stays only so those saves can be
+// checked before they are taken over by the device key. Delete this block, the "hmac" case in
+// `check_save`, the key embedding in build.rs and PET_SAVE_KEY in release.yml once players have updated.
+const OLD_KEY_A: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/save_key_a.bin"));
+const OLD_KEY_B: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/save_key_b.bin"));
+
+fn old_mac(json: &str) -> Hmac<Sha256> {
+    let key: Vec<u8> = OLD_KEY_A.iter().zip(OLD_KEY_B).map(|(a, b)| a ^ b).collect();
+    let mut mac = Hmac::<Sha256>::new_from_slice(&key).expect("any key length works");
+    mac.update(json.as_bytes());
+    mac
+}
+
+// ---- the device key file: {"key": "<hex>", "sealed": bool} ---------------------------------------
+// `key` is the enclave's wrapped handle. `sealed` flips to true once this install has written a
+// save with the device key; from then on saves in the old HMAC format are no longer taken over.
 
 pub struct DeviceKey {
-    pub signer: Signer,
+    pub key: enclave::Key,
     pub sealed: bool,
 }
 
-fn read_key_file(path: &Path) -> Option<(String, Vec<u8>, bool)> {
+fn read_key_file(path: &Path) -> Option<(Vec<u8>, bool)> {
     let v: serde_json::Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
     let key = hex::decode(v.get("key")?.as_str()?).ok()?;
-    Some((v.get("kind")?.as_str()?.to_string(), key, v.get("sealed").and_then(|s| s.as_bool()).unwrap_or(false)))
+    Some((key, v.get("sealed").and_then(|s| s.as_bool()).unwrap_or(false)))
 }
 
-fn write_key_file(path: &Path, kind: &str, key: &[u8], sealed: bool) -> Result<(), String> {
-    let text = serde_json::json!({ "kind": kind, "key": hex::encode(key), "sealed": sealed }).to_string();
+fn write_key_file(path: &Path, key: &[u8], sealed: bool) -> Result<(), String> {
+    let text = serde_json::json!({ "key": hex::encode(key), "sealed": sealed }).to_string();
     let tmp = path.with_extension("json.tmp");
     fs::write(&tmp, text).map_err(|e| e.to_string())?;
     #[cfg(unix)]
@@ -99,120 +70,87 @@ fn write_key_file(path: &Path, kind: &str, key: &[u8], sealed: bool) -> Result<(
     fs::rename(tmp, path).map_err(|e| e.to_string())
 }
 
-/// Load this device's signing key from `path`, creating it on first use.
-///
-/// Order: the stored enclave key if this Mac's enclave still accepts it → a new enclave key → the
-/// stored software key → a new software key. So a Mac with an enclave never signs with a software
-/// key, even if someone drops one into the key file; and a key file that came from another Mac
-/// (Migration Assistant, a restored backup) is replaced by a fresh key for this one.
-/// `allow_enclave: false` forces the software path (tests).
-pub fn open(path: &Path, allow_enclave: bool) -> Result<DeviceKey, String> {
+/// Load this device's signing key from `path`, creating it in the Secure Enclave on first use.
+/// A key file this Mac's enclave doesn't accept (it came from another Mac via Migration Assistant
+/// or a restored backup, or was replaced) gives way to a fresh key. Fails without a Secure Enclave.
+pub fn open(path: &Path) -> Result<DeviceKey, String> {
     let stored = read_key_file(path);
     // A replaced key keeps the old file's `sealed`: a save that moved here from another Mac was
     // signed by that Mac's key, so the HMAC takeover has nothing left to do.
-    let sealed = stored.as_ref().is_some_and(|s| s.2);
-
-    #[cfg(target_os = "macos")]
-    if allow_enclave {
-        if let Some((kind, blob, _)) = &stored {
-            if kind == "enclave" {
-                match enclave::Key::restore(blob) {
-                    Ok(key) => return Ok(DeviceKey { signer: Signer::Enclave(key), sealed }),
-                    Err(e) => eprintln!("[save] stored enclave key not usable on this Mac ({e}); making a new one"),
-                }
-            }
-        }
-        match enclave::Key::create() {
-            Ok((key, blob)) => {
-                write_key_file(path, "enclave", &blob, sealed)?;
-                return Ok(DeviceKey { signer: Signer::Enclave(key), sealed });
-            }
-            Err(e) => eprintln!("[save] no Secure Enclave key ({e}); falling back to a software key"),
+    let sealed = stored.as_ref().is_some_and(|s| s.1);
+    if let Some((blob, _)) = &stored {
+        match enclave::Key::restore(blob) {
+            Ok(key) => return Ok(DeviceKey { key, sealed }),
+            Err(e) => eprintln!("[save] stored enclave key not usable on this Mac ({e}); making a new one"),
         }
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = allow_enclave;
-
-    if let Some((kind, secret, _)) = &stored {
-        if kind == "software" {
-            if let Ok(key) = SigningKey::from_slice(secret) {
-                return Ok(DeviceKey { signer: Signer::Software(key), sealed });
-            }
-        }
-    }
-    let key = SigningKey::random(&mut rand_core::OsRng);
-    write_key_file(path, "software", &key.to_bytes(), sealed)?;
-    Ok(DeviceKey { signer: Signer::Software(key), sealed })
+    let (key, blob) = enclave::Key::create().map_err(|e| format!("no Secure Enclave key: {e}"))?;
+    write_key_file(path, &blob, sealed)?;
+    Ok(DeviceKey { key, sealed })
 }
 
 /// Record that this install has signed a save with its device key.
 pub fn seal(path: &Path) -> Result<(), String> {
-    let (kind, key, _) = read_key_file(path).ok_or("device key file is missing")?;
-    write_key_file(path, &kind, &key, true)
+    let (key, _) = read_key_file(path).ok_or("device key file is missing")?;
+    write_key_file(path, &key, true)
 }
 
 // ---- the save file ---------------------------------------------------------------------------
 
-/// What `load_save` found: `{status, json, signer}`. status:
+/// What `load_save` found: `{status, json}`. status:
 /// * "none": no save.
 /// * "ok": signed by this device's key.
 /// * "moved": correctly signed, but by a key that isn't this device's (the save came from another
 ///   Mac, or this Mac's key was lost). Not provably edited, not vouched for either.
-/// * "hmac": the pre-device-key format (`{"save", "sig"}` with an HMAC we can no longer check),
-///   on an install that hasn't written a device-signed save yet: taken over once.
+/// * "hmac": the pre-device-key format with a valid HMAC, on an install that hasn't written a
+///   device-signed save yet: taken over once.
 /// * "unsigned": plain JSON from before any signing existed.
 /// * "tampered": anything else (bad signature, unreadable, old format on a sealed install).
 ///
 /// `json` is the game state whenever it could be read, even if tampered, so the game can keep
-/// harmless parts (pet position…). `signer` is this device's key kind.
-pub fn loaded(status: &str, json: Option<String>, signer: &str) -> serde_json::Value {
-    serde_json::json!({ "status": status, "json": json, "signer": signer })
+/// harmless parts (pet position…).
+pub fn loaded(status: &str, json: Option<String>) -> serde_json::Value {
+    serde_json::json!({ "status": status, "json": json })
+}
+
+fn envelope(json: &str, public: &[u8], sig: &[u8]) -> String {
+    serde_json::json!({ "save": json, "alg": "p256", "pub": hex::encode(public), "sig": hex::encode(sig) }).to_string()
 }
 
 /// Sign game JSON into the save-file text.
-pub fn sign_save(json: &str, signer: &Signer) -> Result<String, String> {
-    let sig = signer.sign(&message(json))?;
-    Ok(serde_json::json!({
-        "save": json,
-        "alg": "p256",
-        "key": signer.kind(),
-        "pub": hex::encode(signer.public()),
-        "sig": hex::encode(sig),
-    })
-    .to_string())
+pub fn sign_save(json: &str, key: &enclave::Key) -> Result<String, String> {
+    Ok(envelope(json, &key.public, &key.sign(&message(json))?))
 }
 
-/// Check save-file text against this device's key: `{status, json, signer}` as described on `loaded`.
-pub fn check_save(text: &str, key: &DeviceKey) -> serde_json::Value {
-    let kind = key.signer.kind();
+/// Check save-file text against this device's public key: `{status, json}` as described on `loaded`.
+pub fn check_save(text: &str, device_public: &[u8], sealed: bool) -> serde_json::Value {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
-        return loaded("tampered", None, kind);
+        return loaded("tampered", None);
     };
     let field = |name: &str| value.get(name).and_then(|v| v.as_str());
     match (field("save"), field("sig")) {
         (Some(save), Some(sig)) => {
+            let sig = hex::decode(sig).unwrap_or_default();
             let status = match value.get("alg") {
                 Some(alg) if alg == "p256" => {
                     let public = field("pub").and_then(|p| hex::decode(p).ok()).unwrap_or_default();
-                    let sig = hex::decode(sig).unwrap_or_default();
                     if !verify(&public, &message(save), &sig) {
                         "tampered"
-                    } else if public == key.signer.public() {
+                    } else if public == device_public {
                         "ok"
                     } else {
                         "moved"
                     }
                 }
-                // No "alg": the HMAC-SHA256 format (64 hex chars). Its key is gone from the app, so
-                // the MAC can't be checked; the frontend takes such a save over once (old save
-                // versions only), and never again once this install has sealed its device key.
-                None if !key.sealed && sig.len() == 64 && hex::decode(sig).is_ok() => "hmac",
+                // No "alg": the old HMAC format (temporary, see `old_mac`). Taken over only while
+                // this install hasn't sealed its device key, and only if the MAC checks out.
+                None if !sealed && old_mac(save).verify_slice(&sig).is_ok() => "hmac",
                 _ => "tampered",
             };
-            loaded(status, Some(save.to_string()), kind)
+            loaded(status, Some(save.to_string()))
         }
-        _ if value.get("saveVersion").is_some() => loaded("unsigned", Some(text.to_string()), kind),
-        _ => loaded("tampered", None, kind),
+        _ if value.get("saveVersion").is_some() => loaded("unsigned", Some(text.to_string())),
+        _ => loaded("tampered", None),
     }
 }
 
@@ -267,6 +205,7 @@ pub mod enclave {
     /// A private key living in the Secure Enclave. `key` is only a reference to it.
     pub struct Key {
         key: CFType,
+        /// SEC1 uncompressed (65 bytes).
         pub public: Vec<u8>,
     }
     // SecKeyRef is immutable and documented thread-safe.
@@ -384,12 +323,131 @@ pub mod enclave {
     }
 }
 
+/// Other platforms have no Secure Enclave: the crate still builds, but no key can be opened.
+#[cfg(not(target_os = "macos"))]
+pub mod enclave {
+    const NONE: &str = "no Secure Enclave on this platform";
+
+    pub struct Key {
+        pub public: Vec<u8>,
+    }
+
+    impl Key {
+        pub fn create() -> Result<(Key, Vec<u8>), String> {
+            Err(NONE.into())
+        }
+        pub fn restore(_blob: &[u8]) -> Result<Key, String> {
+            Err(NONE.into())
+        }
+        pub fn sign(&self, _msg: &[u8]) -> Result<Vec<u8>, String> {
+            Err(NONE.into())
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use p256::ecdsa::{signature::Signer as _, SigningKey};
     use std::path::PathBuf;
 
     const JSON: &str = r#"{"saveVersion":10,"currency":12}"#;
+    const OLD_JSON: &str = r#"{"saveVersion":9,"currency":340}"#;
+
+    // ---- file checking: plain P-256 keys stand in for a device key, so these run anywhere ----------
+
+    fn test_key() -> (SigningKey, Vec<u8>) {
+        let key = SigningKey::random(&mut rand_core::OsRng);
+        let public = key.verifying_key().to_encoded_point(false).as_bytes().to_vec();
+        (key, public)
+    }
+
+    fn signed_by(key: &SigningKey, json: &str) -> String {
+        let sig: Signature = key.sign(&message(json));
+        envelope(json, key.verifying_key().to_encoded_point(false).as_bytes(), sig.to_der().as_bytes())
+    }
+
+    /// What v0.3.16 wrote: {"save", "sig": hex HMAC-SHA256}.
+    fn old_format(json: &str) -> String {
+        serde_json::json!({ "save": json, "sig": hex::encode(old_mac(json).finalize().into_bytes()) }).to_string()
+    }
+
+    #[test]
+    fn signed_save_round_trips() {
+        let (key, public) = test_key();
+        let r = check_save(&signed_by(&key, JSON), &public, true);
+        assert_eq!(r["status"], "ok");
+        assert_eq!(r["json"], JSON);
+    }
+
+    #[test]
+    fn edited_save_is_caught() {
+        let (key, public) = test_key();
+        let r = check_save(&signed_by(&key, JSON).replace("12", "999999"), &public, true);
+        assert_eq!(r["status"], "tampered");
+        assert!(r["json"].as_str().unwrap().contains("999999")); // still readable, to keep harmless parts
+    }
+
+    #[test]
+    fn signature_or_key_swaps_are_caught() {
+        let (key, public) = test_key();
+        let good: serde_json::Value = serde_json::from_str(&signed_by(&key, JSON)).unwrap();
+        let mut v = good.clone();
+        v["sig"] = "00".into();
+        assert_eq!(check_save(&v.to_string(), &public, false)["status"], "tampered");
+        v = good.clone();
+        v["pub"] = "04".into();
+        assert_eq!(check_save(&v.to_string(), &public, false)["status"], "tampered");
+        v = good.clone();
+        v["alg"] = "none".into();
+        assert_eq!(check_save(&v.to_string(), &public, false)["status"], "tampered");
+        // Dropping "alg" to pass a new save off as an old HMAC one: the signature is no valid MAC.
+        v = good;
+        v.as_object_mut().unwrap().remove("alg");
+        assert_eq!(check_save(&v.to_string(), &public, false)["status"], "tampered");
+    }
+
+    #[test]
+    fn save_from_another_device_is_moved_not_tampered() {
+        let (_, here) = test_key();
+        let (there, _) = test_key();
+        let file = signed_by(&there, JSON);
+        assert_eq!(check_save(&file, &here, true)["status"], "moved");
+        assert_eq!(check_save(&file, &here, true)["json"], JSON);
+        // …but an edited one is still tampered, whoever signed it.
+        assert_eq!(check_save(&file.replace("12", "999999"), &here, true)["status"], "tampered");
+    }
+
+    #[test]
+    fn old_hmac_save_migrates_once() {
+        let (_, public) = test_key();
+        let old = old_format(OLD_JSON);
+        let r = check_save(&old, &public, false);
+        assert_eq!(r["status"], "hmac");
+        assert_eq!(r["json"], OLD_JSON);
+        // Once the install has written a device-signed save (sealed), the old format is refused.
+        assert_eq!(check_save(&old, &public, true)["status"], "tampered");
+    }
+
+    #[test]
+    fn old_hmac_save_is_still_verified() {
+        let (_, public) = test_key();
+        // Edited after signing, or signed with something made up: not taken over.
+        assert_eq!(check_save(&old_format(OLD_JSON).replace("340", "999999"), &public, false)["status"], "tampered");
+        let junk = serde_json::json!({ "save": OLD_JSON, "sig": "5f".repeat(32) }).to_string();
+        assert_eq!(check_save(&junk, &public, false)["status"], "tampered");
+    }
+
+    #[test]
+    fn plain_and_garbage_files() {
+        let (_, public) = test_key();
+        assert_eq!(check_save(r#"{"saveVersion":4,"currency":3}"#, &public, true)["status"], "unsigned"); // legacy v1–v4
+        assert_eq!(check_save("not json", &public, true)["status"], "tampered");
+        assert_eq!(check_save(r#"{"save":"{}","sig":"zz"}"#, &public, false)["status"], "tampered");
+        assert_eq!(check_save(r#"{"save":"{}"}"#, &public, false)["status"], "tampered");
+    }
+
+    // ---- real hardware: these talk to this Mac's Secure Enclave, nothing is mocked ----------------
 
     /// A fresh key-file path in its own temp dir.
     fn key_path(name: &str) -> PathBuf {
@@ -399,181 +457,74 @@ mod tests {
         dir.join("save-key.json")
     }
 
-    fn software(name: &str) -> (PathBuf, DeviceKey) {
-        let path = key_path(name);
-        let key = open(&path, false).unwrap();
-        (path, key)
-    }
-
-    /// The real Secure Enclave, or None (with a note) where there isn't one: VMs, older Intel Macs.
-    #[cfg(target_os = "macos")]
+    /// A new device key, or None (with a note) where there is no Secure Enclave: VMs, CI runners.
     fn hardware(name: &str) -> Option<(PathBuf, DeviceKey)> {
         let path = key_path(name);
-        let key = open(&path, true).unwrap();
-        if key.signer.kind() != "enclave" {
-            eprintln!("SKIPPED {name}: no Secure Enclave on this machine");
-            return None;
+        match open(&path) {
+            Ok(key) => Some((path, key)),
+            Err(e) => {
+                eprintln!("SKIPPED {name}: {e}");
+                assert!(!path.exists(), "no key, so no key file");
+                None
+            }
         }
-        Some((path, key))
     }
 
-    #[test]
-    fn signed_save_round_trips() {
-        let (_, key) = software("round-trip");
-        let file = sign_save(JSON, &key.signer).unwrap();
-        let r = check_save(&file, &key);
-        assert_eq!(r["status"], "ok");
-        assert_eq!(r["json"], JSON);
-        assert_eq!(r["signer"], "software");
-        assert!(file.contains(r#""key":"software""#), "the file says which kind of key signed it");
+    fn check(file: &str, key: &DeviceKey) -> serde_json::Value {
+        check_save(file, &key.key.public, key.sealed)
     }
 
-    #[test]
-    fn edited_save_is_caught() {
-        let (_, key) = software("edited");
-        let file = sign_save(JSON, &key.signer).unwrap().replace("12", "999999");
-        let r = check_save(&file, &key);
-        assert_eq!(r["status"], "tampered");
-        assert!(r["json"].as_str().unwrap().contains("999999")); // still readable, to keep harmless parts
-    }
-
-    #[test]
-    fn signature_or_key_swaps_are_caught() {
-        let (_, key) = software("swaps");
-        let mut v: serde_json::Value = serde_json::from_str(&sign_save(JSON, &key.signer).unwrap()).unwrap();
-        let good = v.clone();
-        v["sig"] = "00".into();
-        assert_eq!(check_save(&v.to_string(), &key)["status"], "tampered");
-        v = good.clone();
-        v["pub"] = "04".into();
-        assert_eq!(check_save(&v.to_string(), &key)["status"], "tampered");
-        v = good.clone();
-        v["alg"] = "none".into();
-        assert_eq!(check_save(&v.to_string(), &key)["status"], "tampered");
-        // Dropping "alg" to pass a new save off as an old HMAC one: the signature isn't 64 hex chars.
-        v = good;
-        v.as_object_mut().unwrap().remove("alg");
-        assert_eq!(check_save(&v.to_string(), &key)["status"], "tampered");
-    }
-
-    #[test]
-    fn save_from_another_device_is_moved_not_tampered() {
-        let (_, here) = software("moved-here");
-        let (_, there) = software("moved-there");
-        let file = sign_save(JSON, &there.signer).unwrap();
-        assert_eq!(check_save(&file, &here)["status"], "moved");
-        assert_eq!(check_save(&file, &here)["json"], JSON);
-        // …but an edited one is still tampered, whoever signed it.
-        assert_eq!(check_save(&file.replace("12", "999999"), &here)["status"], "tampered");
-    }
-
-    #[test]
-    fn old_hmac_save_migrates_once() {
-        // What v0.3.16 wrote: {"save", "sig": hex HMAC-SHA256}.
-        let old = serde_json::json!({ "save": r#"{"saveVersion":9,"currency":340}"#, "sig": "5f".repeat(32) }).to_string();
-        let (path, key) = software("hmac");
-        assert!(!key.sealed);
-        let r = check_save(&old, &key);
-        assert_eq!(r["status"], "hmac");
-        assert_eq!(r["json"], r#"{"saveVersion":9,"currency":340}"#);
-
-        // Once the install has written a device-signed save, the old format is refused.
-        seal(&path).unwrap();
-        let key = open(&path, false).unwrap();
-        assert!(key.sealed);
-        assert_eq!(check_save(&old, &key)["status"], "tampered");
-    }
-
-    #[test]
-    fn plain_and_garbage_files() {
-        let (_, key) = software("plain");
-        assert_eq!(check_save(r#"{"saveVersion":4,"currency":3}"#, &key)["status"], "unsigned"); // legacy v1–v4
-        assert_eq!(check_save("not json", &key)["status"], "tampered");
-        assert_eq!(check_save(r#"{"save":"{}","sig":"zz"}"#, &key)["status"], "tampered");
-        assert_eq!(check_save(r#"{"save":"{}"}"#, &key)["status"], "tampered");
-    }
-
-    #[test]
-    fn software_fallback_persists_its_key() {
-        let (path, first) = software("fallback");
-        assert_eq!(first.signer.kind(), "software");
-        let file = sign_save(JSON, &first.signer).unwrap();
-        let again = open(&path, false).unwrap();
-        assert_eq!(again.signer.public(), first.signer.public(), "same key after a restart");
-        assert_eq!(check_save(&file, &again)["status"], "ok");
-
-        // A wrecked key file gets a new key; the old save then reads as moved.
-        fs::write(&path, "garbage").unwrap();
-        let fresh = open(&path, false).unwrap();
-        assert_ne!(fresh.signer.public(), first.signer.public());
-        assert_eq!(check_save(&file, &fresh)["status"], "moved");
-    }
-
-    #[test]
-    fn replaced_key_stays_sealed() {
-        let (path, _) = software("sealed");
-        seal(&path).unwrap();
-        // A software key file where an enclave key is wanted (or the reverse) is replaced, keeping `sealed`.
-        let text = fs::read_to_string(&path).unwrap().replace("software", "enclave");
-        fs::write(&path, text).unwrap();
-        let key = open(&path, false).unwrap();
-        assert_eq!(key.signer.kind(), "software");
-        assert!(key.sealed);
-    }
-
-    // ---- real hardware: these talk to this Mac's Secure Enclave, nothing is mocked ----------------
-
-    #[cfg(target_os = "macos")]
     #[test]
     fn enclave_round_trip_and_tamper() {
         let Some((path, key)) = hardware("enclave-round-trip") else { return };
-        let file = sign_save(JSON, &key.signer).unwrap();
-        assert!(file.contains(r#""key":"enclave""#));
-        assert_eq!(check_save(&file, &key)["status"], "ok");
-        assert_eq!(check_save(&file.replace("12", "999999"), &key)["status"], "tampered");
+        let file = sign_save(JSON, &key.key).unwrap();
+        assert_eq!(check(&file, &key)["status"], "ok");
+        assert_eq!(check(&file.replace("12", "999999"), &key)["status"], "tampered");
 
         // After a restart the stored handle gives the same enclave key back.
-        let again = open(&path, true).unwrap();
-        assert_eq!(again.signer.kind(), "enclave");
-        assert_eq!(again.signer.public(), key.signer.public());
-        assert_eq!(check_save(&file, &again)["status"], "ok");
-
-        // The key file holds only the enclave's wrapped handle, never the private scalar: a handle
-        // is hundreds of bytes, and using it as a software key must not reproduce the public key.
-        let (_, blob, _) = read_key_file(&path).unwrap();
-        assert!(blob.len() > 64);
+        let again = open(&path).unwrap();
+        assert_eq!(again.key.public, key.key.public);
+        assert_eq!(check(&file, &again)["status"], "ok");
+        // The key file holds the enclave's wrapped handle (hundreds of bytes), not a 32-byte private key.
+        assert!(read_key_file(&path).unwrap().0.len() > 64);
     }
 
-    #[cfg(target_os = "macos")]
+    #[test]
+    fn enclave_key_seals_and_takes_over_an_old_save() {
+        let Some((path, key)) = hardware("enclave-seal") else { return };
+        assert!(!key.sealed);
+        assert_eq!(check(&old_format(OLD_JSON), &key)["status"], "hmac");
+        seal(&path).unwrap();
+        let again = open(&path).unwrap();
+        assert!(again.sealed);
+        assert_eq!(again.key.public, key.key.public);
+        assert_eq!(check(&old_format(OLD_JSON), &again)["status"], "tampered");
+    }
+
     #[test]
     fn enclave_handle_from_elsewhere_is_replaced() {
         let Some((path, key)) = hardware("enclave-foreign") else { return };
-        let file = sign_save(JSON, &key.signer).unwrap();
+        let file = sign_save(JSON, &key.key).unwrap();
         // Corrupt the handle: what a key file copied from another Mac looks like to this enclave.
-        let (_, mut blob, _) = read_key_file(&path).unwrap();
+        let (mut blob, _) = read_key_file(&path).unwrap();
         let mid = blob.len() / 2;
         blob[mid] ^= 0xff;
-        write_key_file(&path, "enclave", &blob, true).unwrap();
+        write_key_file(&path, &blob, true).unwrap();
 
-        let fresh = open(&path, true).unwrap();
-        assert_eq!(fresh.signer.kind(), "enclave");
-        assert_ne!(fresh.signer.public(), key.signer.public());
-        assert!(fresh.sealed);
-        assert_eq!(check_save(&file, &fresh)["status"], "moved");
-        assert_eq!(check_save(&sign_save(JSON, &fresh.signer).unwrap(), &fresh)["status"], "ok");
+        let fresh = open(&path).unwrap();
+        assert_ne!(fresh.key.public, key.key.public);
+        assert!(fresh.sealed, "a replaced key stays sealed");
+        assert_eq!(check(&file, &fresh)["status"], "moved");
+        assert_eq!(check(&sign_save(JSON, &fresh.key).unwrap(), &fresh)["status"], "ok");
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
-    fn enclave_mac_ignores_a_software_key_file() {
-        let Some((path, _)) = hardware("enclave-downgrade") else { return };
-        // Someone swaps in a software key they control and signs a save with it.
-        let theirs = SigningKey::random(&mut rand_core::OsRng);
-        write_key_file(&path, "software", &theirs.to_bytes(), true).unwrap();
-        let forged = sign_save(JSON, &Signer::Software(theirs)).unwrap();
-
-        let key = open(&path, true).unwrap();
-        assert_eq!(key.signer.kind(), "enclave");
-        assert_eq!(check_save(&forged, &key)["status"], "moved", "never ok");
+    fn a_planted_software_key_is_never_this_device() {
+        let Some((path, _)) = hardware("enclave-planted") else { return };
+        // Someone swaps in a private key they control and signs a save with it.
+        let (theirs, _) = test_key();
+        write_key_file(&path, &theirs.to_bytes(), true).unwrap();
+        let key = open(&path).unwrap();
+        assert_eq!(check(&signed_by(&theirs, JSON), &key)["status"], "moved", "never ok");
     }
 }

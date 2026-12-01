@@ -59,8 +59,8 @@ fn device_key<'a>(app: &AppHandle, state: &'a SaveKey) -> Result<&'a save_sign::
     state
         .0
         .get_or_init(|| {
-            let key = save_sign::open(&path, true)?;
-            eprintln!("[save] signing saves with this device's {} key", key.signer.kind());
+            let key = save_sign::open(&path).inspect_err(|e| eprintln!("[save] {e}: saves can't be loaded or written"))?;
+            eprintln!("[save] signing saves with this Mac's Secure Enclave key");
             state.1.store(key.sealed, Ordering::Relaxed);
             Ok(key)
         })
@@ -72,8 +72,8 @@ fn device_key<'a>(app: &AppHandle, state: &'a SaveKey) -> Result<&'a save_sign::
 fn load_save(app: AppHandle, save_key: State<SaveKey>) -> Result<serde_json::Value, String> {
     let key = device_key(&app, &save_key)?;
     let found = match fs::read_to_string(save_path(&app)?) {
-        Ok(text) => save_sign::check_save(&text, key),
-        Err(_) => save_sign::loaded("none", None, key.signer.kind()),
+        Ok(text) => save_sign::check_save(&text, &key.key.public, save_key.1.load(Ordering::Relaxed)),
+        Err(_) => save_sign::loaded("none", None),
     };
     eprintln!("[save] loaded: {}", found["status"].as_str().unwrap_or_default());
     Ok(found)
@@ -84,7 +84,7 @@ fn write_save(app: AppHandle, save_key: State<SaveKey>, json: String) -> Result<
     let key = device_key(&app, &save_key)?;
     let path = save_path(&app)?;
     let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, save_sign::sign_save(&json, &key.signer)?).map_err(|e| e.to_string())?;
+    fs::write(&tmp, save_sign::sign_save(&json, &key.key)?).map_err(|e| e.to_string())?;
     fs::rename(tmp, path).map_err(|e| e.to_string())?;
     // First device-signed save on this install: old HMAC-format saves are no longer taken over.
     if !save_key.1.swap(true, Ordering::Relaxed) {

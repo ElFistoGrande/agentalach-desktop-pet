@@ -1,5 +1,5 @@
-// Save file = JSON in the app data dir, written and signed by the Rust side with this device's key
-// (the Secure Enclave where there is one; see save_sign.rs).
+// Save file = JSON in the app data dir, written and signed by the Rust side with this Mac's Secure
+// Enclave key (see save_sign.rs).
 import { invoke } from "@tauri-apps/api/core";
 import { balance, randomName } from "./config";
 import { GameState, newGame, newPetId } from "./sim";
@@ -31,9 +31,9 @@ function migrate(raw: any): GameState {
 
 /** Saves from before signing (v1–v4) are accepted unsigned once; anything newer must be signed. */
 const FIRST_SIGNED_VERSION = 5;
-/** Saves up to v9 were signed with the old HMAC key, which the app no longer has: they are taken over
- * as they are, once (the Rust side stops reporting "hmac" after the first device-signed save). From
- * v10 on only a device-key signature counts. */
+/** Saves up to v9 were signed with the old HMAC key: one whose HMAC still checks out is taken over as
+ * it is, once (the Rust side stops reporting "hmac" after the first device-signed save). From v10 on
+ * only a device-key signature counts. Temporary: goes away with the "hmac" case in save_sign.rs. */
 const FIRST_DEVICE_SIGNED_VERSION = 10;
 
 /**
