@@ -100,15 +100,48 @@ the clock ends it ("combo ✕"). Look: `toss.combo` and `particles.combo` / `par
 
 ## Signed saves
 
-The save file is `{"save": "<game JSON>", "sig": "<HMAC-SHA256>"}`, signed and checked by the Rust side
-(`sign_save` / `check_save` in `lib.rs`). A save with a bad or missing signature counts as edited by hand:
-the pet keeps its position and board state, starts its progression over and says `text.saveTampered`.
-Unsigned saves from before signing (save versions 1–4) are accepted once, with coins capped at
-`save.legacyMaxCoins`. The key comes from `PET_SAVE_KEY` at build time (64 hex chars; the CI secret
-of the same name — local copy in `~/.tauri/pet-save-key`); without it builds use a public dev key.
-Changing the key invalidates every existing save. It's stored in the binary as two XOR halves, which
-only keeps it out of `strings`: anyone with a disassembler or debugger can still recover it, edit the
-coins and re-sign. This stops casual edits, not determined cheaters.
+The save file is `{"save": "<game JSON>", "alg": "p256", "key": "enclave"|"software", "pub": "<hex>", "sig": "<hex>"}`:
+an ECDSA P-256 signature over the game JSON, made and checked by the Rust side (`save_sign.rs`) with a
+key that belongs to this device. There is no key in the app any more, so nothing to dig out of the
+binary, and a save signed on one Mac proves nothing on another.
+
+- **`enclave`** (Apple silicon and T2 Intel Macs): the key is generated inside the Secure Enclave and
+  never leaves it. `save-key.json` next to the save (`save-key-dev.json` for dev builds) holds only the
+  enclave's wrapped handle to it, which is useless on any other Mac.
+- **`software`** (Intel Macs without a T2 chip, VMs, other platforms): a plain P-256 key in the same
+  file. A Mac that has an enclave never uses or accepts this path as its own.
+
+The app prints which one it uses at launch (`[save] signing saves with this device's … key`), and
+`load_save` returns it as `signer`. The public key the app trusts is derived from the device key on
+every launch, never read from the save; the `pub` in the file only tells "signed by another device"
+apart from "edited".
+
+What `load_save` reports, and what the game does with it (`loadGame` in `src/save.ts`):
+
+| status | meaning | result |
+| --- | --- | --- |
+| `ok` | signed by this device's key | loaded as is |
+| `tampered` | bad or missing signature | keeps position, name, board and shortcuts; progression starts over; the pet says `text.saveTampered` |
+| `moved` | properly signed, but by another device's key (Migration Assistant, a restored backup, a lost key file) | keeps everything, coins capped at `save.legacyMaxCoins`; says `text.saveMoved`; re-signed with this device's key on the next save |
+| `hmac` | the old HMAC format (save versions 5–9), on an install that hasn't written a device-signed save yet | taken over in full, once |
+| `unsigned` | plain JSON from before signing (save versions 1–4) | accepted, coins capped at `save.legacyMaxCoins` |
+
+**What this does not stop.** The app is ad-hoc signed (no Apple Developer ID), so macOS can't tie the
+enclave key to the app: a keychain-bound key needs a team-signed app and otherwise fails with
+`errSecMissingEntitlement` (-34018). So, on their own Mac, a player can still:
+
+- hand `save-key.json` to a short script that asks the enclave to sign an edited save (the key can't be
+  copied out, but any process running as that user can use it);
+- delete `save-key.json` and drop in an old-format (`hmac`) save, which is taken over unchecked because
+  the old HMAC key is gone from the app. Remove the `hmac` case from `check_save` once players have
+  updated to close this;
+- sign a save with a key of their own, which loads as `moved` (everything but the coin cap);
+- patch the app itself.
+
+It stops hand edits, and there is no longer one extracted key that forges saves for everyone. With a
+Developer ID signature (plus hardened runtime), the key could live in the data protection keychain
+under the team's access group: then only the genuine app could use or replace it, and the first and
+third attacks above would go away.
 
 ## Pie menu
 

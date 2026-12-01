@@ -13,12 +13,14 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["macos-private-api", "tray-icon", "image-png"] }
 serde_json = "1"
-hmac = "0.12"
-sha2 = "0.10"
 hex = "0.4"
+# save-file signatures (save_sign.rs): verification everywhere, signing where there is no Secure Enclave
+p256 = { version = "0.13", features = ["ecdsa"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
 tauri-plugin-process = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", features = ["NSScreen"] }
 objc2-foundation = { version = "0.3", features = ["NSString", "NSGeometry", "NSArray"] }
