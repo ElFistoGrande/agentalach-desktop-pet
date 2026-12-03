@@ -1,4 +1,4 @@
-# Desktop Pet (MVP)
+# Agentalach
 
 A tiny idle pet that lives at the bottom of your macOS screen in a transparent,
 always-on-top, click-through overlay. Tauri v2 + vanilla TypeScript.
@@ -11,14 +11,14 @@ In Terminal:
 curl -fsSL https://raw.githubusercontent.com/IBLabs/agentalach-desktop-pet/main/install.sh | bash
 ```
 
-It downloads the latest release, puts **Desktop Pet** in Applications (replacing an older copy and
+It downloads the latest release, puts **Agentalach** in Applications (replacing an older copy and
 quitting it if it's running), clears macOS's download quarantine so the un-notarized app opens, and
 launches it. Run it again any time to reinstall.
 
 Or by hand: download the `.dmg` from the [latest release](https://github.com/IBLabs/agentalach-desktop-pet/releases/latest),
-open it and drag **Desktop Pet** into Applications. The app isn't notarized by Apple yet, so on first
+open it and drag **Agentalach** into Applications. The app isn't notarized by Apple yet, so on first
 launch macOS will block it: open **System Settings → Privacy & Security** and click **Open Anyway**
-(or run `xattr -dr com.apple.quarantine "/Applications/Desktop Pet.app"`). You only do this once.
+(or run `xattr -dr com.apple.quarantine "/Applications/Agentalach.app"`). You only do this once.
 
 After that the pet **updates itself**: it checks for a new release shortly after launch and every
 few hours (`updates` in `balance.json`), downloads it in the background, and restarts into it the

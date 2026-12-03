@@ -40,7 +40,7 @@ jobs:
           PET_SAVE_KEY: ${{ secrets.PET_SAVE_KEY }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: "Desktop Pet ${{ github.ref_name }}"
+          releaseName: "Agentalach ${{ github.ref_name }}"
           releaseBody: "Download the .dmg below to install. Already installed? It updates itself."
           releaseDraft: false
           prerelease: false
