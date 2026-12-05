@@ -46,13 +46,11 @@ jobs:
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git merge --no-commit --no-ff "$upstream" || git rev-parse --verify MERGE_HEAD
-            git restore --source=HEAD --staged --worktree -- README.md .github
-            if git ls-files --error-unmatch install.sh >/dev/null 2>&1; then
-              git restore --source=HEAD --staged --worktree -- install.sh
-            fi
+            # The build checks out the committed index in a fresh workspace.
+            git reset HEAD -- README.md .github install.sh src-tauri/icons/icon.icns
             config=src-tauri/tauri.conf.json
             if ! git diff --quiet --diff-filter=U -- "$config"; then
-              diff <(git show "$previous:$config" | jq -S 'del(.version)') <(git show "$upstream:$config" | jq -S 'del(.version)')
+              diff <(git show "$previous:$config" | jq -S 'del(.version, .productName, (.app.windows[] | select(.label == "main").title))') <(git show "$upstream:$config" | jq -S 'del(.version, .productName, (.app.windows[] | select(.label == "main").title))')
               git show "HEAD:$config" | jq --arg v "${tag#v}" '.version=$v' > "$config"
               git add "$config"
             fi
