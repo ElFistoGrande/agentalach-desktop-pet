@@ -97,7 +97,7 @@
     "summaryShowSec": 10
   },
   "save": {
-    "version": 9,
+    "version": 10,
     "autosaveSec": 15,
     "legacyMaxCoins": 500
   },
@@ -223,6 +223,8 @@
     "widthPx": 340,
     "maxHeightPx": 470,
     "prices": {
+      "char_boy": 0,
+      "char_girl": 0,
       "skin_classic": 0,
       "skin_mint": 375,
       "skin_peach": 375,
@@ -231,6 +233,7 @@
       "skin_midnight": 2000,
       "skin_gold": 3750,
       "head_classic": 0,
+      "head_tichel": 0,
       "head_menorah": 0,
       "head_rival": 0,
       "head_kippah": 300,
