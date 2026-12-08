@@ -11,6 +11,7 @@ import { startIntro } from "./intro";
 import { boardActive, boardBusy, closeComposer, closeFeed, compose, openFeed, overBoard, startBoard, stepBoard } from "./board";
 import { keepPanelsOnScreen, panelDragging } from "./drag";
 import { closeShop, currentOutfit, openShop, overShop, shopOpen, startShop, stepShop } from "./shop";
+import { changelogOpen, closeChangelog, openChangelog, overChangelog, startChangelog, stepChangelog } from "./changelog";
 import { closePicker, openKeyPanel, overPicker, pickerOpen, pickShortcut, shortcutSlot, startShortcuts, stepShortcuts } from "./shortcuts";
 import { actionName, drawMenu, hoveredSlot, openMenu, PieMenu, slotAction, stepMenu } from "./menu";
 import { startHotkeys } from "./hotkeys";
@@ -26,7 +27,8 @@ const ui = createFxCanvas(); // pie menu + floating emotes, above the pet and it
 const uiCtx = ui.getContext("2d")!;
 let uiDirty = false;
 const ctx = canvas.getContext("2d")!;
-const T = theme.text;
+// Theme text, with any lines the worn outfit replaces (the girl speaks about herself in the feminine).
+const T = new Proxy(theme.text, { get: (t, k: string) => currentOutfit().text?.[k] ?? t[k] });
 const B = balance.behavior;
 
 const loaded = await loadGame(Date.now());
@@ -69,6 +71,8 @@ const dragTrail: { t: number; x: number; y: number }[] = []; // recent cursor po
 function say(lines: string[], seconds = 2.5) {
   bubble = { lines, until: Date.now() + seconds * 1000 };
 }
+/** How long the current speech bubble has left, in ms (0 = none). */
+const bubbleLeftMs = () => (bubble ? Math.max(0, bubble.until - Date.now()) : 0);
 
 function randBetween([a, b]: number[]) {
   return a + Math.random() * (b - a);
@@ -865,6 +869,8 @@ function renderLoop(t: number) {
   const petHere = !isSnoozing() && !transit && !drag && !petState.air;
   stepBoard(dt, petState.x, headY, petHere && !shopOpen()); // headlines wait while shopping
   stepShop(petState.x, headY);
+  const bodyH = P.size * P.body.height;
+  stepChangelog(petState.x, petState.groundY - FOOT_PAD - petState.air - bodyH / 2, P.size * 0.5, headY, petHere);
   stepShortcuts(petState.x, headY);
   if (menu && !stepMenu(menu, dt)) menu = null;
   drawFx(portals || tossing);
@@ -983,7 +989,7 @@ setInterval(async () => {
     hovered = over;
     const tokenHover = overToken(x, y);
     const boardHover = boardActive() && overBoard(x, y);
-    const shopHover = overShop(x, y) || overPicker(x, y);
+    const shopHover = overShop(x, y) || overPicker(x, y) || overChangelog(x, y);
     const wantInput = over || tokenHover || boardHover || shopHover || panelDragging() || drag !== null || aim !== null || (menu !== null && !menu.closing); // keep mouse events for whole drags
     if (wantInput === ignoring) {
       ignoring = !wantInput;
@@ -1111,14 +1117,14 @@ function runAction(action: string, edit = false) {
   if (!action) return;
   const sc = shortcutSlot(action);
   if (sc !== null) {
-    if (edit || !game.shortcuts[sc]) closeShop(), closeComposer(), closeFeed(); // the picker opens: one panel at a time
+    if (edit || !game.shortcuts[sc]) closeShop(), closeComposer(), closeFeed(), closeChangelog(); // the picker opens: one panel at a time
     return pickShortcut(sc, edit);
   }
   if (edit) {
-    closeShop(), closeComposer(), closeFeed();
+    closeShop(), closeComposer(), closeFeed(), closeChangelog();
     return openKeyPanel(action, actionName(action));
   }
-  if (action === "board" || action === "feed" || action === "shop") closePicker();
+  if (action === "board" || action === "feed" || action === "shop") closePicker(), closeChangelog();
   if (action === "board" || action === "feed") closeShop(); // one panel at a time
   if (action === "toss") startToss();
   else if (action === "board") compose();
@@ -1269,6 +1275,7 @@ function updateTray() {
     rename: fmt(T.renameAction, { pet: game.name }),
     update: updateChecking ? T.updateChecking : fmt(T.updateAction, { version: appVersion }),
     updateEnabled: !updateChecking,
+    changelog: T.changelogAction,
     restart: T.restartAction,
     quit: T.quitAction,
     screen: T.screenMenu ?? "Show on Screen",
@@ -1301,6 +1308,7 @@ await listen("tray-update", async () => {
   else if (r.status === "dev") say([T.updateDev], 3);
   else if (r.status === "installing") say([fmt(T.updateInstalling, { version: r.version })], 3);
 });
+await listen("tray-changelog", () => openChangelog());
 // New name: re-roll from theme.names (never the same one twice in a row); the pet tries it on.
 await listen("tray-rename", () => {
   game.name = newName(game.name);
@@ -1348,6 +1356,10 @@ if (import.meta.env.DEV) {
   await listen<string>("dev", ({ payload }) => {
     if (payload === "reload") return location.reload();
     if (payload === "say") return say([lines[nextLine++ % lines.length]]);
+    if (payload === "whatsnew") {
+      game.seenVersion = ""; // as if just updated from before the changelog existed
+      return saveGame(game, Date.now()).then(() => location.reload());
+    }
     if (payload === "coins") {
       game.currency += 100; // shop testing
       saveGame(game, Date.now());
@@ -1429,8 +1441,31 @@ startHotkeys({
   },
 });
 
+// What's new: after an update, a button beside the pet opens the changelog (the tray has it any time).
+const updatedTo = startChangelog(
+  {
+    seen: () => game.seenVersion,
+    markSeen: (v) => {
+      game.seenVersion = v;
+      saveGame(game, Date.now());
+    },
+    focusWindow: () => win.setFocus(),
+    opened: () => (closeShop(), closeComposer(), closeFeed(), closePicker()),
+  },
+  appVersion,
+  loaded.fresh,
+);
+if (updatedTo) {
+  // after the "while you were away" summary, if there is one
+  setTimeout(() => {
+    if (isSnoozing() || transit) return;
+    setState("happy", B.happyDurationSec);
+    say((T.changelogAnnounce as string[]).map((line) => fmt(line, { version: updatedTo })), 5);
+  }, bubbleLeftMs() + 2500);
+}
+
 // New versions install themselves, but only restart while nobody is playing with the pet.
 startUpdates(
-  () => !!(drag || transit || menu || token || aim || leap || boardBusy() || shopOpen() || pickerOpen()),
+  () => !!(drag || transit || menu || token || aim || leap || boardBusy() || shopOpen() || pickerOpen() || changelogOpen()),
   () => saveGame(game, Date.now()),
 );

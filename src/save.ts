@@ -15,6 +15,7 @@ const migrations: Record<number, (s: any) => any> = {
   6: (s) => ({ ...s, shortcuts: [], saveVersion: 7 }), // v7: pie-menu shortcuts
   7: (s) => ({ ...s, hotkeys: {}, saveVersion: 8 }), // v8: keyboard shortcuts for pie-menu items
   8: (s) => ({ ...s, board: { ...s.board, id: newPetId(), voted: [], mine: {} }, saveVersion: 9 }), // v9: upvotes
+  9: (s) => ({ ...s, seenVersion: "", saveVersion: 10 }), // v10: changelog ("" = show this version's notes once)
 };
 
 function migrate(raw: any): GameState {
@@ -50,7 +51,7 @@ export async function loadGame(now: number): Promise<{ state: GameState; fresh: 
       let keep: Partial<GameState> = {};
       try {
         const s = raw && migrate(raw);
-        if (s) keep = { place: s.place ?? null, board: s.board ?? base.board, name: s.name || base.name, shortcuts: s.shortcuts ?? [], hotkeys: s.hotkeys ?? {} };
+        if (s) keep = { place: s.place ?? null, board: s.board ?? base.board, name: s.name || base.name, shortcuts: s.shortcuts ?? [], hotkeys: s.hotkeys ?? {}, seenVersion: s.seenVersion ?? "" };
       } catch { /* unreadable: nothing to keep */ }
       return { state: { ...base, ...keep }, fresh: !raw, tampered: true };
     }

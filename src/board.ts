@@ -283,7 +283,7 @@ function buildPost(p: Post): HTMLElement {
   });
   const actions = el("div", "actions end");
   actions.append(voteButton(p, "pill"), write, close);
-  paper.append(head, el("div", "thin"), by, filler(), actions);
+  paper.append(closeButton(() => dismiss(paper)), head, el("div", "thin"), by, filler(), actions);
   return paper;
 }
 

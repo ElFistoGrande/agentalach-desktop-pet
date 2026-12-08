@@ -15,6 +15,7 @@ export interface GameState {
   shop: { owned: string[]; equipped: Record<string, string> }; // bought item ids; slot id → worn item id
   shortcuts: (Shortcut | null)[]; // the pie menu's "shortcut:N" slots (launch an app/site, lock, screenshot)
   hotkeys: Record<string, string>; // pie-menu action id → global keyboard shortcut ("Super+Shift+KeyK")
+  seenVersion: string; // last app version whose "what's new" the player was offered ("" = saved before that existed)
 }
 
 /** Message board: last post id fetched, remembered byline, this pet's id on the board (who voted /
@@ -46,6 +47,7 @@ export function newGame(now: number): GameState {
     shop: { owned: [], equipped: {} },
     shortcuts: [],
     hotkeys: {},
+    seenVersion: "",
   };
 }
 
