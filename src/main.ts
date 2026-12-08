@@ -236,9 +236,9 @@ function stepSwing(dt: number): boolean {
     swing.angle = swing.velocity = swing.vx = 0;
     return false;
   }
-  // moving right leaves the body trailing left (negative tilt), then it springs back and wobbles;
-  // once put down it wobbles back upright
-  const target = carried ? Math.max(-SW.maxAngle, Math.min(SW.maxAngle, -swing.vx * SW.gain)) : 0;
+  // it hangs from the grab point, so moving right swings the feet trailing left (positive = clockwise
+  // about that point), then it springs back and wobbles; once put down it wobbles back upright
+  const target = carried ? Math.max(-SW.maxAngle, Math.min(SW.maxAngle, swing.vx * SW.gain)) : 0;
   const accel = -SW.stiffness * (swing.angle - target) - SW.damping * swing.velocity;
   swing.velocity += accel * dt;
   swing.angle += swing.velocity * dt;
@@ -318,11 +318,11 @@ function stepFling(dt: number): boolean {
   return true;
 }
 
-/** Thrown clean off the screen: it drops back in through a portal near where it left. */
+/** Thrown clean off the screen: it drops back in through a portal by the opposite edge, as if it went round. */
 function returnFromOffscreen() {
   const m = TH.returnMarginPx + PET_HALF_W;
   const drop = PB.dropHeightPx;
-  const x = Math.min(Math.max(petState.x, leftX() + m), rightX() - m);
+  const x = petState.x > window.innerWidth / 2 ? leftX() + m : rightX() - m;
   const y = Math.min(Math.max(petState.groundY, PET_H + drop + FOOT_PAD + PB.edgeMarginPx), floorY());
   petState.onLand = null;
   petState.x = petState.targetX = x;
