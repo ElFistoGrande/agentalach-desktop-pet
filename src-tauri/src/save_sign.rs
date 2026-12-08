@@ -29,7 +29,7 @@ fn message(json: &str) -> Vec<u8> {
 }
 
 // ---- the old HMAC key: verify-only, TEMPORARY ---------------------------------------------------
-// Saves up to v0.3.16 were `{"save", "sig": hex HMAC-SHA256}` under a key baked in at build time
+// Saves up to v0.3.20 were `{"save", "sig": hex HMAC-SHA256}` under a key baked in at build time
 // (build.rs, PET_SAVE_KEY). Nothing is signed with it any more; it stays only so those saves can be
 // checked before they are taken over by the device key. Delete this block, the "hmac" case in
 // `check_save`, the key embedding in build.rs and PET_SAVE_KEY in release.yml once players have updated.
@@ -351,8 +351,8 @@ mod tests {
     use p256::ecdsa::{signature::Signer as _, SigningKey};
     use std::path::PathBuf;
 
-    const JSON: &str = r#"{"saveVersion":10,"currency":12}"#;
-    const OLD_JSON: &str = r#"{"saveVersion":9,"currency":340}"#;
+    const JSON: &str = r#"{"saveVersion":11,"currency":12}"#;
+    const OLD_JSON: &str = r#"{"saveVersion":10,"currency":340}"#;
 
     // ---- file checking: plain P-256 keys stand in for a device key, so these run anywhere ----------
 
@@ -367,7 +367,7 @@ mod tests {
         envelope(json, key.verifying_key().to_encoded_point(false).as_bytes(), sig.to_der().as_bytes())
     }
 
-    /// What v0.3.16 wrote: {"save", "sig": hex HMAC-SHA256}.
+    /// What v0.3.20 wrote: {"save", "sig": hex HMAC-SHA256}.
     fn old_format(json: &str) -> String {
         serde_json::json!({ "save": json, "sig": hex::encode(old_mac(json).finalize().into_bytes()) }).to_string()
     }

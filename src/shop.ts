@@ -42,12 +42,37 @@ const slots = new Map(ST.slots.map((s) => [s.id, s]));
 const price = (it: ShopItem) => PRICES[it.id] ?? 0;
 const owns = (it: ShopItem) => price(it) === 0 || !!host?.state.owned.includes(it.id);
 
-/** Item worn in a slot: the saved choice ("" = nothing), else the slot's free default (optional slots: nothing). */
-function worn(slot: string, eq: Record<string, string>): ShopItem | undefined {
+/** The slot's own free default (the first free item in it), before any worn item's `defaults`. */
+const baseDefault = (slot: string) => items.find((i) => i.slot === slot && price(i) === 0);
+
+/**
+ * Item worn in a slot: the saved choice ("" = nothing), else the default: what another worn item asks
+ * for there (`defaults`, e.g. her tichel), else the slot's free default (optional slots: nothing).
+ */
+function worn(slot: string, eq: Record<string, string>, followDefaults = true): ShopItem | undefined {
   const id = eq[slot];
   if (id === "") return undefined;
   if (id && byId.has(id)) return byId.get(id);
-  return slots.get(slot)?.optional ? undefined : items.find((i) => i.slot === slot && price(i) === 0);
+  if (followDefaults) for (const s of ST.slots) {
+    const want = s.id === slot ? undefined : worn(s.id, eq, false)?.defaults?.[slot];
+    if (want && byId.has(want)) return byId.get(want);
+  }
+  return slots.get(slot)?.optional ? undefined : baseDefault(slot);
+}
+
+/**
+ * What's equipped after putting `it` on. Switching to or from an item with `defaults` (e.g. boy ↔ girl)
+ * also lets slots still on a free default follow the new look. Previews and try-ons use this too, so a
+ * card always shows exactly what clicking it gives.
+ */
+function withItem(eq: Record<string, string>, it: ShopItem): Record<string, string> {
+  const next = { ...eq };
+  const was = worn(it.slot, eq);
+  for (const s of new Set([...Object.keys(was?.defaults ?? {}), ...Object.keys(it.defaults ?? {})])) {
+    if (next[s] && (next[s] === was?.defaults?.[s] || next[s] === baseDefault(s)?.id)) delete next[s];
+  }
+  next[it.slot] = it.id;
+  return next;
 }
 
 export function outfitOf(eq: Record<string, string>): Outfit {
@@ -59,6 +84,8 @@ export function outfitOf(eq: Record<string, string>): Outfit {
     o.face = it.face ?? o.face;
     o.cheeks = it.cheeks ?? o.cheeks;
     o.ball = it.ball ?? o.ball;
+    o.lashes = it.lashes ?? o.lashes;
+    if (it.text) o.text = { ...o.text, ...it.text };
     o.hide.push(...(it.hides ?? []));
     (slot.faceLayer ? o.faceParts : o.parts).push(...(it.parts ?? []));
   }
@@ -70,7 +97,7 @@ let cached = { key: "", outfit: outfitOf({}) };
 export function currentOutfit(): Outfit {
   if (!host) return cached.outfit;
   const hov = hoverId ? byId.get(hoverId) : undefined;
-  const eq = hov ? { ...host.state.equipped, [hov.slot]: hov.id } : host.state.equipped;
+  const eq = hov ? withItem(host.state.equipped, hov) : host.state.equipped;
   const key = JSON.stringify(eq);
   if (key !== cached.key) cached = { key, outfit: outfitOf(eq) };
   return cached.outfit;
@@ -192,7 +219,7 @@ function renderCard(c: Card) {
   c.el.classList.toggle("owned", own && !isWorn);
   c.el.classList.toggle("removable", isWorn && optional);
   c.el.classList.toggle("poor", !own && host.coins() < price(it));
-  c.outfit = outfitOf({ ...eq, [it.slot]: it.id });
+  c.outfit = outfitOf(withItem(eq, it));
   if (performance.now() < c.msgUntil) return; // showing "not enough coins" for a moment
   c.tag.className = "tag";
   c.tag.replaceChildren();
@@ -214,7 +241,7 @@ function choose(c: Card) {
   if (!host) return;
   const it = c.item;
   if (worn(it.slot, host.state.equipped) === it) {
-    if (slots.get(it.slot)?.optional) equip(it.slot, "");
+    if (slots.get(it.slot)?.optional) equip({ ...host.state.equipped, [it.slot]: "" });
     return;
   }
   if (!owns(it)) {
@@ -225,12 +252,14 @@ function choose(c: Card) {
     celebrate(c);
     host.bought(it);
   }
-  equip(it.slot, it.id);
+  equip(withItem(host.state.equipped, it));
 }
 
-function equip(slot: string, id: string) {
+function equip(next: Record<string, string>) {
   if (!host) return;
-  host.state.equipped[slot] = id;
+  const eq = host.state.equipped;
+  for (const k of Object.keys(eq)) delete eq[k]; // in place: the game's save holds this object
+  Object.assign(eq, next);
   host.save();
   refresh();
 }

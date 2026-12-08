@@ -1,4 +1,4 @@
-# Desktop Pet (MVP)
+# Agentalach
 
 A tiny idle pet that lives at the bottom of your macOS screen in a transparent,
 always-on-top, click-through overlay. Tauri v2 + vanilla TypeScript.
@@ -11,14 +11,14 @@ In Terminal:
 curl -fsSL https://raw.githubusercontent.com/IBLabs/agentalach-desktop-pet/main/install.sh | bash
 ```
 
-It downloads the latest release, puts **Desktop Pet** in Applications (replacing an older copy and
+It downloads the latest release, puts **Agentalach** in Applications (replacing an older copy and
 quitting it if it's running), clears macOS's download quarantine so the un-notarized app opens, and
 launches it. Run it again any time to reinstall.
 
 Or by hand: download the `.dmg` from the [latest release](https://github.com/IBLabs/agentalach-desktop-pet/releases/latest),
-open it and drag **Desktop Pet** into Applications. The app isn't notarized by Apple yet, so on first
+open it and drag **Agentalach** into Applications. The app isn't notarized by Apple yet, so on first
 launch macOS will block it: open **System Settings → Privacy & Security** and click **Open Anyway**
-(or run `xattr -dr com.apple.quarantine "/Applications/Desktop Pet.app"`). You only do this once.
+(or run `xattr -dr com.apple.quarantine "/Applications/Agentalach.app"`). You only do this once.
 
 After that the pet **updates itself**: it checks for a new release shortly after launch and every
 few hours (`updates` in `balance.json`), downloads it in the background, and restarts into it the
@@ -121,7 +121,7 @@ What `load_save` reports (also logged as `[save] loaded: …`), and what the gam
 | `hmac` | the old HMAC format (save versions 5–9) with a valid HMAC, on an install that hasn't written a device-signed save yet | taken over in full, once |
 | `unsigned` | plain JSON from before signing (save versions 1–4) | accepted, coins capped at `save.legacyMaxCoins` |
 
-**The old HMAC key is still in the app, for now.** Up to v0.3.16 saves were signed with a key baked in
+**The old HMAC key is still in the app, for now.** Up to v0.3.20 saves were signed with a key baked in
 at build time (`PET_SAVE_KEY`, 64 hex chars; the CI secret of the same name; without it builds use a
 public dev key). Nothing is signed with it any more, but it stays, verify-only, so those saves can be
 checked before the device key takes them over. While it is there, someone who digs it out of the

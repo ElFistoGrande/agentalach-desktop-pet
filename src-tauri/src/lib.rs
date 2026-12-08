@@ -31,6 +31,7 @@ struct Tray {
     wake: MenuItem<Wry>,
     rename: MenuItem<Wry>,
     update: MenuItem<Wry>,
+    changelog: MenuItem<Wry>,
     restart: MenuItem<Wry>,
     quit: MenuItem<Wry>,
 }
@@ -105,6 +106,7 @@ fn update_tray(
     rename: String,
     update: String,
     update_enabled: bool,
+    changelog: String,
     restart: String,
     quit: String,
     screen: String,
@@ -130,6 +132,7 @@ fn update_tray(
     t.update
         .set_enabled(update_enabled)
         .map_err(|e| e.to_string())?;
+    t.changelog.set_text(esc(&changelog)).map_err(|e| e.to_string())?;
     t.restart.set_text(esc(&restart)).map_err(|e| e.to_string())?;
     screens.submenu.set_text(esc(&screen)).map_err(|e| e.to_string())?;
     t.quit.set_text(esc(&quit)).map_err(|e| e.to_string())
@@ -368,6 +371,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
     let wake = MenuItem::with_id(app, "wake", "Wake up", false, None::<&str>)?;
     let rename = MenuItem::with_id(app, "rename", "New Name", true, None::<&str>)?;
     let update = MenuItem::with_id(app, "update", "Check for Updates…", true, None::<&str>)?;
+    let changelog = MenuItem::with_id(app, "changelog", "What’s New…", true, None::<&str>)?;
     let restart = MenuItem::with_id(app, "restart", "Restart", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
@@ -380,7 +384,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
     if let Some(dev) = &dev {
         items.push(dev);
     }
-    items.extend([&sep2 as &dyn IsMenuItem<Wry>, &update]);
+    items.extend([&sep2 as &dyn IsMenuItem<Wry>, &update, &changelog]);
     items.extend([&restart as &dyn IsMenuItem<Wry>, &quit]);
     let menu = Menu::with_items(app, &items)?;
 
@@ -404,6 +408,9 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
             }
             "update" => {
                 let _ = app.emit("tray-update", ());
+            }
+            "changelog" => {
+                let _ = app.emit("tray-changelog", ());
             }
             id if id.starts_with("screen:") => {
                 if let Ok(i) = id["screen:".len()..].parse::<usize>() {
@@ -450,6 +457,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<Tray> {
         wake,
         rename,
         update,
+        changelog,
         restart,
         quit,
     })
@@ -464,6 +472,7 @@ fn dev_menu(app: &tauri::App) -> tauri::Result<Submenu<Wry>> {
     let snooze = item("snooze", "Snooze for 10 seconds")?;
     let away = item("away", "Show \"while you were away\"")?;
     let say = item("say", "Say next line")?;
+    let whatsnew = item("whatsnew", "Show \"what's new\" button (reloads)")?;
     let coins = item("coins", "+100 coins")?;
     let hungry = item("hungry", "Make hungry (to test feeding)")?;
     let sep = PredefinedMenuItem::separator(app)?;
@@ -471,7 +480,7 @@ fn dev_menu(app: &tauri::App) -> tauri::Result<Submenu<Wry>> {
     let armed = start_over_marker(app.handle()).is_some_and(|m| m.exists());
     let start_over = CheckMenuItem::with_id(app, "dev:startOver", "Start Over on Next Launch", true, armed, None::<&str>)?;
     app.manage(StartOverItem(start_over.clone()));
-    Submenu::with_items(app, "Dev", true, &[&intro, &drop_in, &snooze, &away, &say, &coins, &hungry, &sep, &reload, &start_over])
+    Submenu::with_items(app, "Dev", true, &[&intro, &drop_in, &snooze, &away, &say, &whatsnew, &coins, &hungry, &sep, &reload, &start_over])
 }
 
 /// Dev-only (PET_DEV_POPUP_MENU=1): pops the tray menu under the tray icon after a few

@@ -16,7 +16,8 @@ const migrations: Record<number, (s: any) => any> = {
   6: (s) => ({ ...s, shortcuts: [], saveVersion: 7 }), // v7: pie-menu shortcuts
   7: (s) => ({ ...s, hotkeys: {}, saveVersion: 8 }), // v8: keyboard shortcuts for pie-menu items
   8: (s) => ({ ...s, board: { ...s.board, id: newPetId(), voted: [], mine: {} }, saveVersion: 9 }), // v9: upvotes
-  9: (s) => ({ ...s, saveVersion: 10 }), // v10: saves are signed by the device key, no longer by HMAC
+  9: (s) => ({ ...s, seenVersion: "", saveVersion: 10 }), // v10: changelog ("" = show this version's notes once)
+  10: (s) => ({ ...s, saveVersion: 11 }), // v11: saves are signed by the device key, no longer by HMAC
 };
 
 function migrate(raw: any): GameState {
@@ -31,10 +32,10 @@ function migrate(raw: any): GameState {
 
 /** Saves from before signing (v1–v4) are accepted unsigned once; anything newer must be signed. */
 const FIRST_SIGNED_VERSION = 5;
-/** Saves up to v9 were signed with the old HMAC key: one whose HMAC still checks out is taken over as
- * it is, once (the Rust side stops reporting "hmac" after the first device-signed save). From v10 on
+/** Saves up to v10 were signed with the old HMAC key: one whose HMAC still checks out is taken over as
+ * it is, once (the Rust side stops reporting "hmac" after the first device-signed save). From v11 on
  * only a device-key signature counts. Temporary: goes away with the "hmac" case in save_sign.rs. */
-const FIRST_DEVICE_SIGNED_VERSION = 10;
+const FIRST_DEVICE_SIGNED_VERSION = 11;
 
 /**
  * Load the save. Statuses come from `check_save` (save_sign.rs).
@@ -66,7 +67,7 @@ export async function loadGame(now: number): Promise<{ state: GameState; fresh: 
       let keep: Partial<GameState> = {};
       try {
         const s = raw && migrate(raw);
-        if (s) keep = { place: s.place ?? null, board: s.board ?? base.board, name: s.name || base.name, shortcuts: s.shortcuts ?? [], hotkeys: s.hotkeys ?? {} };
+        if (s) keep = { place: s.place ?? null, board: s.board ?? base.board, name: s.name || base.name, shortcuts: s.shortcuts ?? [], hotkeys: s.hotkeys ?? {}, seenVersion: s.seenVersion ?? "" };
       } catch { /* unreadable: nothing to keep */ }
       return { state: { ...base, ...keep }, fresh: !raw, tampered: true, moved: false };
     }

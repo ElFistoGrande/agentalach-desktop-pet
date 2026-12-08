@@ -41,6 +41,8 @@ export interface Outfit {
   parts: Part[]; // drawn after the theme parts
   faceParts: Part[]; // drawn with the face (follow the eyes' look shift), e.g. glasses
   ball?: string; // toss token look (theme.token.balls), e.g. a basketball with the jersey
+  lashes?: string; // eyelash color, none = no lashes
+  text?: Record<string, string>; // theme.text lines the worn items replace
 }
 
 /** A portal as drawn: center, radii and highlight (0..1). Coordinates are in the target canvas. */
@@ -394,6 +396,7 @@ function drawFace(ctx: CanvasRenderingContext2D, f: Frame, at: At, s: number, sh
     else if (eyes === "closed") ctx.moveTo(x - rx * 1.4, y), ctx.lineTo(x + rx * 1.4, y), ctx.stroke();
     else if (eyes === "happy") ctx.arc(x, y + ry * 0.5, rx * 1.4, Math.PI * 1.15, Math.PI * 1.85), ctx.stroke();
     else ctx.moveTo(x - rx * 1.4, y - side * ry * 0.4), ctx.lineTo(x + rx * 1.4, y + side * ry * 0.4), ctx.stroke(); // sad
+    if (o?.lashes) drawLashes(ctx, eyes, x, y, rx, ry, side, o.lashes);
   }
   const m = face.mouth, mouth = f.mouth ?? m.style;
   const [mx, my] = at(0, m.y);
@@ -408,6 +411,30 @@ function drawFace(ctx: CanvasRenderingContext2D, f: Frame, at: At, s: number, sh
   for (const part of o?.faceParts ?? []) drawPart(ctx, part, at, s);
   ctx.restore();
 }
+
+/** Two little lashes flicking out from the outer top of an eye (side: -1 left, 1 right). */
+function drawLashes(ctx: CanvasRenderingContext2D, eyes: string, x: number, y: number, rx: number, ry: number, side: number, color: string) {
+  // root of the lashes on the eye's outline, and the direction they flick out
+  const [ax, ay, dir] =
+    eyes === "open" ? [x + side * rx * 0.75, y - ry * 0.65, -0.55]
+    : eyes === "happy" ? [x + side * rx * 1.25, y + ry * 0.05, 0.1]
+    : eyes === "closed" ? [x + side * rx * 1.4, y, 0.25]
+    : [x + side * rx * 1.4, y + ry * 0.4, 0.35]; // sad
+  const len = Math.max(2, rx * 1.1);
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(1.1, ctx.lineWidth * 0.6);
+  for (const [k, a] of [[0, dir - 0.5], [0.45, dir + 0.15]]) {
+    const bx = ax - side * k * rx * 0.6, by = ay - k * ry * 0.35;
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.quadraticCurveTo(bx + side * len * 0.6, by + len * Math.sin(a) * 0.4, bx + side * len * Math.cos(a), by + len * Math.sin(a));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+const pathCache = new Map<string, Path2D>();
 
 /** Theme-defined decorations (hats, curls, ears…) built from simple primitives. */
 function drawPart(ctx: CanvasRenderingContext2D, p: Part, at: At, s: number, clipToBody?: () => void) {
@@ -433,6 +460,20 @@ function drawPart(ctx: CanvasRenderingContext2D, p: Part, at: At, s: number, cli
       ctx.restore();
       continue;
     }
+    if (p.type === "path") {
+      ctx.scale(s, s); // path data is in pet-size units
+      const path = pathCache.get(p.d!) ?? new Path2D(p.d!);
+      pathCache.set(p.d!, path);
+      if (p.color !== "none") (ctx.fillStyle = p.color), ctx.fill(path);
+      if (p.stroke) {
+        ctx.strokeStyle = p.stroke;
+        ctx.lineWidth = Math.max(1, (p.strokeWidth ?? 0.02) * s) / s;
+        ctx.lineCap = ctx.lineJoin = "round";
+        ctx.stroke(path);
+      }
+      ctx.restore();
+      continue;
+    }
     ctx.beginPath();
     if (p.type === "ellipse") ctx.ellipse(0, 0, p.rx! * s, p.ry! * s, 0, p.a0 ?? 0, p.a1 ?? Math.PI * 2);
     else if (p.type === "poly") p.points!.forEach(([px, py], i) => (i ? ctx.lineTo(px * s, py * s) : ctx.moveTo(px * s, py * s)));
@@ -445,6 +486,11 @@ function drawPart(ctx: CanvasRenderingContext2D, p: Part, at: At, s: number, cli
     } else {
       ctx.fillStyle = p.color;
       ctx.fill();
+      if (p.stroke) {
+        ctx.strokeStyle = p.stroke;
+        ctx.lineWidth = Math.max(1, (p.strokeWidth ?? 0.02) * s);
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }

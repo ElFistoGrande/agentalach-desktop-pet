@@ -66,12 +66,12 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          # TEMPORARY: the old save-file HMAC key (build.rs), verify-only, so saves from v0.3.16 and earlier
+          # TEMPORARY: the old save-file HMAC key (build.rs), verify-only, so saves from v0.3.20 and earlier
           # can be checked on their way to the device key. Remove with the "hmac" case in save_sign.rs.
           PET_SAVE_KEY: ${{ secrets.PET_SAVE_KEY }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: "Desktop Pet ${{ github.ref_name }}"
+          releaseName: "Agentalach ${{ github.ref_name }}"
           releaseBody: "Download the .dmg below to install. Already installed? It updates itself."
           releaseDraft: false
           prerelease: false

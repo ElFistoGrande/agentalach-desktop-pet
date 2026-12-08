@@ -13,7 +13,7 @@ export interface Frame {
 }
 /** Decoration primitive. x/y/sizes are in units of pet size; x from center, y down from body top. */
 export interface Part {
-  type: "ellipse" | "rect" | "ring" | "logo" | "poly" | "text";
+  type: "ellipse" | "rect" | "ring" | "logo" | "poly" | "text" | "path";
   x: number; y: number; color: string;
   rx?: number; ry?: number; w?: number; h?: number; r?: number; width?: number; rot?: number;
   a0?: number; a1?: number; // ellipse: only the arc from a0 to a1 (radians), closed straight across
@@ -24,6 +24,8 @@ export interface Part {
   spin?: number; // turns per second around the vertical axis (seen from the front: width swings through 0), e.g. a propeller
   text?: string; // text parts: drawn centered at (x, y), h = font size (pet-size units)
   clip?: boolean; // clipped to the body outline (clothes that follow its curve)
+  d?: string; // path parts: SVG path data in pet-size units, relative to (x, y)
+  stroke?: string; strokeWidth?: number; // filled shapes: also outlined (strokeWidth in pet-size units); color "none" = outline only
 }
 /** Vector logo: one SVG path (`d` string) in a width×height box. */
 export interface Logo { path: string; width: number; height: number }
@@ -50,6 +52,9 @@ export interface ShopItem {
   hides?: string[]; // theme part groups to hide while worn
   parts?: Part[];
   ball?: string; // while worn, the toss token is this ball (theme.token.balls) instead of a coin
+  lashes?: string; // eyelash color: drawn on the eyes in every expression
+  text?: Record<string, string>; // while worn, these theme.text lines replace the default ones (e.g. her feminine Hebrew)
+  defaults?: Record<string, string>; // while worn, other slots left on their default wear these items instead (e.g. her tichel)
 }
 export interface ShopTheme { colors: Record<string, string>; slots: ShopSlot[]; items: ShopItem[] }
 

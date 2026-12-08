@@ -1,7 +1,7 @@
 use std::{env, fs, path::Path};
 
 // TEMPORARY: the old save-file HMAC key, now verify-only (see `old_mac` in save_sign.rs). Saves are
-// signed by the device's Secure Enclave key; this key only lets saves from v0.3.16 and earlier be
+// signed by the device's Secure Enclave key; this key only lets saves from v0.3.20 and earlier be
 // checked before they are taken over. Remove it together with the "hmac" case in `check_save`.
 // Release builds take it from PET_SAVE_KEY (64 hex chars; a CI secret — the repo is public, so it
 // must never be committed). Without it, the public dev key is used, which protects nothing.
