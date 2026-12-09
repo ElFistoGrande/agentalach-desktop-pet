@@ -25,8 +25,8 @@ Drag it to
 move it somewhere out of the way: it stays there (saved) and only wanders
 `wanderRadiusPx` around that spot.
 Let go while still moving and you throw it: it flies on, lands a bit lower than where you let go
-(with a little squash and stretch), and skids to a stop. Thrown off the screen, it drops back in
-through a portal. Tuning: `behavior.throw` in `data/balance.json`.
+(with a little squash and stretch), and skids to a stop. Thrown off one side of the screen, it drops
+back in through a portal near the other side. Tuning: `behavior.throw` in `data/balance.json`.
 While you hold it, a portal opens nearby: drop it in (aim the shadow at the portal)
 and it falls out of a second portal somewhere else on screen. Portal colors live in
 the theme (`portal`), sizes and timings in `data/balance.json` (`portal`). Use the
@@ -88,15 +88,9 @@ the clock ends it ("combo ✕"). Look: `toss.combo` and `particles.combo` / `par
 
 ## Signed saves
 
-The save file is `{"save": "<game JSON>", "sig": "<HMAC-SHA256>"}`, signed and checked by the Rust side
-(`sign_save` / `check_save` in `lib.rs`). A save with a bad or missing signature counts as edited by hand:
-the pet keeps its position and board state, starts its progression over and says `text.saveTampered`.
-Unsigned saves from before signing (save versions 1–4) are accepted once, with coins capped at
-`save.legacyMaxCoins`. The key comes from `PET_SAVE_KEY` at build time (64 hex chars; the CI secret
-of the same name — local copy in `~/.tauri/pet-save-key`); without it builds use a public dev key.
-Changing the key invalidates every existing save. It's stored in the binary as two XOR halves, which
-only keeps it out of `strings`: anyone with a disassembler or debugger can still recover it, edit the
-coins and re-sign. This stops casual edits, not determined cheaters.
+Windows signs each save with a per-user ECDSA P-256 key. On first use, Agentalach tries the TPM through the Microsoft Platform Crypto Provider. If the TPM cannot sign with P-256, it uses the Microsoft Software Key Storage Provider. Windows manages the private key. The file beside the save records the selected provider and whether migration has finished.
+
+On upgrade from v0.3.20, the app verifies the existing HMAC and carries the pet and its progress into the new format. After the first successful conversion, the app expects a device-signed save. A valid save copied from a different signing identity uses the game's moved-save rules, including its coin cap.
 
 ## Pie menu
 
