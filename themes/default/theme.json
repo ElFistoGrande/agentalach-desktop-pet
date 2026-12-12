@@ -747,6 +747,10 @@
       "height": 72
     }
   },
+  "snow": {
+    "color": "#ffffff",
+    "outline": "rgba(20,32,63,0.35)"
+  },
   "particles": {
     "note": {
       "glyph": "♪",
@@ -1247,6 +1251,7 @@
         "id": "head_santa",
         "slot": "head",
         "name": "כובע סנטה",
+        "snow": true,
         "hides": [
           "hat"
         ],

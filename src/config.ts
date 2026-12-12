@@ -55,6 +55,7 @@ export interface ShopItem {
   lashes?: string; // eyelash color: drawn on the eyes in every expression
   text?: Record<string, string>; // while worn, these theme.text lines replace the default ones (e.g. her feminine Hebrew)
   defaults?: Record<string, string>; // while worn, other slots left on their default wear these items instead (e.g. her tichel)
+  snow?: boolean; // while worn, now and then a short flurry falls around the pet (balance.snow)
 }
 export interface ShopTheme { colors: Record<string, string>; slots: ShopSlot[]; items: ShopItem[] }
 
@@ -80,6 +81,7 @@ export interface Theme {
   needs: Record<string, { name: string; color: string }>;
   hud: { panel: string; text: string; track: string };
   logos: Record<string, Logo>;
+  snow: { color: string; outline: string }; // snowflakes around a pet in a snowy item
   particles: Record<string, { glyph: string; color: string; size: number; outline?: string }>; // floating emotes by event ID ({n} in a glyph = an amount)
   token: {
     color: string; edge: string; shine: string; radius: number; logo: { id: string; color: string; size: number; highlight?: string };

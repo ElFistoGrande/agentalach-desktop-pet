@@ -791,6 +791,57 @@ function drawParticles(c: CanvasRenderingContext2D) {
   }
 }
 
+// ---- snow: now and then a short flurry falls around a pet wearing a snowy item (the Santa hat) ----
+const SNOW = balance.snow;
+const flakes: { x: number; y: number; floor: number; vy: number; r: number; phase: number; t: number }[] = [];
+let nextFlurryAt = performance.now() + randBetween(SNOW.firstSec) * 1000;
+let flurryUntil = 0, toSpawn = 0;
+
+function startFlurry() {
+  flurryUntil = performance.now() + randBetween(SNOW.durationSec) * 1000;
+}
+
+function stepSnow(dt: number, here: boolean) {
+  const now = performance.now();
+  if (now >= nextFlurryAt) {
+    nextFlurryAt = now + randBetween(SNOW.everySec) * 1000;
+    if (here && currentOutfit().snow) startFlurry();
+  }
+  if (now < flurryUntil && here && currentOutfit().snow) {
+    const P = theme.pet;
+    const top = petState.groundY - FOOT_PAD - P.size * (P.body.height + P.headroom) - SNOW.abovePx;
+    for (toSpawn += dt * SNOW.flakesPerSec; toSpawn >= 1; toSpawn--) {
+      flakes.push({
+        x: petState.x + (Math.random() * 2 - 1) * SNOW.halfWidthPx,
+        y: top - Math.random() * 20,
+        floor: petState.groundY - Math.random() * 6,
+        vy: randBetween(SNOW.fallPxPerSec),
+        r: randBetween(SNOW.radiusPx),
+        phase: Math.random() * Math.PI * 2,
+        t: 0,
+      });
+    }
+  } else toSpawn = 0;
+  for (const f of flakes) (f.t += dt), (f.y += f.vy * dt);
+  for (let i = flakes.length - 1; i >= 0; i--) if (flakes[i].y >= flakes[i].floor) flakes.splice(i, 1);
+}
+
+function drawSnow(c: CanvasRenderingContext2D) {
+  c.save();
+  c.fillStyle = theme.snow.color;
+  c.strokeStyle = theme.snow.outline;
+  c.lineWidth = 1;
+  for (const f of flakes) {
+    const x = f.x + Math.sin(f.phase + f.t * Math.PI * 2 * SNOW.swayHz) * SNOW.swayPx;
+    c.globalAlpha = Math.min(1, f.t / 0.4, (f.floor - f.y) / 12); // fade in at the top, out just above the floor
+    c.beginPath();
+    c.arc(x, f.y, f.r, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+  }
+  c.restore();
+}
+
 // ---- stats panel: fades + slides in on hover (or briefly after a feed), out otherwise ------
 const hud = { value: 0 };
 let hudPeekUntil = 0; // performance.now() ms: show the panel without hover, so a feed's bars can be seen filling
@@ -874,14 +925,16 @@ function renderLoop(t: number) {
   drawFx(portals || tossing);
   stepNotes(petHere);
   stepParticles(dt);
-  if (menu || particles.length || uiDirty) {
+  stepSnow(dt, petHere);
+  if (menu || particles.length || flakes.length || uiDirty) {
     uiCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    drawSnow(uiCtx);
     drawParticles(uiCtx);
     if (menu) drawMenu(uiCtx, menu, (action) =>
       action === "refill" ? game.currency >= balance.refill.cost
       : action === "board" ? game.currency >= balance.board.postCost
       : true);
-    uiDirty = !!menu || particles.length > 0;
+    uiDirty = !!menu || particles.length > 0 || flakes.length > 0;
   }
   if (!springing && !hudMoving && !barsMoving && !portals && !tossing && !swinging && !flinging && !squashing && !menu && !particles.length && !drag && !petState.air && t - lastDraw < 1000 / balance.renderFps) return;
   renderFrame(t, (t - lastDraw) / 1000);
@@ -1347,6 +1400,7 @@ if (import.meta.env.DEV) {
   await listen<string>("dev", ({ payload }) => {
     if (payload === "reload") return location.reload();
     if (payload === "say") return say([lines[nextLine++ % lines.length]]);
+    if (payload === "snow") return startFlurry();
     if (payload === "whatsnew") {
       game.seenVersion = ""; // as if just updated from before the changelog existed
       return saveGame(game, Date.now()).then(() => location.reload());

@@ -475,12 +475,13 @@ fn dev_menu(app: &tauri::App) -> tauri::Result<Submenu<Wry>> {
     let whatsnew = item("whatsnew", "Show \"what's new\" button (reloads)")?;
     let coins = item("coins", "+100 coins")?;
     let hungry = item("hungry", "Make hungry (to test feeding)")?;
+    let snow = item("snow", "Snow now (with the Santa hat on)")?;
     let sep = PredefinedMenuItem::separator(app)?;
     let reload = item("reload", "Reload")?;
     let armed = start_over_marker(app.handle()).is_some_and(|m| m.exists());
     let start_over = CheckMenuItem::with_id(app, "dev:startOver", "Start Over on Next Launch", true, armed, None::<&str>)?;
     app.manage(StartOverItem(start_over.clone()));
-    Submenu::with_items(app, "Dev", true, &[&intro, &drop_in, &snooze, &away, &say, &whatsnew, &coins, &hungry, &sep, &reload, &start_over])
+    Submenu::with_items(app, "Dev", true, &[&intro, &drop_in, &snooze, &away, &say, &whatsnew, &coins, &hungry, &snow, &sep, &reload, &start_over])
 }
 
 /// Dev-only (PET_DEV_POPUP_MENU=1): pops the tray menu under the tray icon after a few

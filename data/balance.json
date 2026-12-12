@@ -189,6 +189,18 @@
     "wigglePx": 6,
     "wiggleHz": 1.6
   },
+  "snow": {
+    "firstSec": [20, 60],
+    "everySec": [90, 240],
+    "durationSec": [10, 18],
+    "flakesPerSec": 9,
+    "halfWidthPx": 110,
+    "abovePx": 40,
+    "fallPxPerSec": [22, 42],
+    "radiusPx": [1.4, 3],
+    "swayPx": 7,
+    "swayHz": 0.35
+  },
   "snooze": {
     "minutes": [
       15,
