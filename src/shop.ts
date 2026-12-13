@@ -85,6 +85,7 @@ export function outfitOf(eq: Record<string, string>): Outfit {
     o.cheeks = it.cheeks ?? o.cheeks;
     o.ball = it.ball ?? o.ball;
     o.lashes = it.lashes ?? o.lashes;
+    o.snow ||= it.snow;
     if (it.text) o.text = { ...o.text, ...it.text };
     o.hide.push(...(it.hides ?? []));
     (slot.faceLayer ? o.faceParts : o.parts).push(...(it.parts ?? []));

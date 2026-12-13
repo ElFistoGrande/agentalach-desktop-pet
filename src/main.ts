@@ -1,7 +1,7 @@
 // Wiring: logic tick (1 Hz), render loop (low fps), hover click-through, tray, persistence.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { cursorPosition, getCurrentWindow, primaryMonitor } from "@tauri-apps/api/window";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { balance, fmt, NEED_IDS, newName, pick, StateId, theme } from "./config";
 import { advance, chooseState, comboMultiplier, feedToken, GameState, multiplier, pet, refill } from "./sim";
 import { loadGame, saveGame } from "./save";
@@ -794,6 +794,57 @@ function drawParticles(c: CanvasRenderingContext2D) {
   }
 }
 
+// ---- snow: now and then a short flurry falls around a pet wearing a snowy item (the Santa hat) ----
+const SNOW = balance.snow;
+const flakes: { x: number; y: number; floor: number; vy: number; r: number; phase: number; t: number }[] = [];
+let nextFlurryAt = performance.now() + randBetween(SNOW.firstSec) * 1000;
+let flurryUntil = 0, toSpawn = 0;
+
+function startFlurry() {
+  flurryUntil = performance.now() + randBetween(SNOW.durationSec) * 1000;
+}
+
+function stepSnow(dt: number, here: boolean) {
+  const now = performance.now();
+  if (now >= nextFlurryAt) {
+    nextFlurryAt = now + randBetween(SNOW.everySec) * 1000;
+    if (here && currentOutfit().snow) startFlurry();
+  }
+  if (now < flurryUntil && here && currentOutfit().snow) {
+    const P = theme.pet;
+    const top = petState.groundY - FOOT_PAD - P.size * (P.body.height + P.headroom) - SNOW.abovePx;
+    for (toSpawn += dt * SNOW.flakesPerSec; toSpawn >= 1; toSpawn--) {
+      flakes.push({
+        x: petState.x + (Math.random() * 2 - 1) * SNOW.halfWidthPx,
+        y: top - Math.random() * 20,
+        floor: petState.groundY - Math.random() * 6,
+        vy: randBetween(SNOW.fallPxPerSec),
+        r: randBetween(SNOW.radiusPx),
+        phase: Math.random() * Math.PI * 2,
+        t: 0,
+      });
+    }
+  } else toSpawn = 0;
+  for (const f of flakes) (f.t += dt), (f.y += f.vy * dt);
+  for (let i = flakes.length - 1; i >= 0; i--) if (flakes[i].y >= flakes[i].floor) flakes.splice(i, 1);
+}
+
+function drawSnow(c: CanvasRenderingContext2D) {
+  c.save();
+  c.fillStyle = theme.snow.color;
+  c.strokeStyle = theme.snow.outline;
+  c.lineWidth = 1;
+  for (const f of flakes) {
+    const x = f.x + Math.sin(f.phase + f.t * Math.PI * 2 * SNOW.swayHz) * SNOW.swayPx;
+    c.globalAlpha = Math.min(1, f.t / 0.4, (f.floor - f.y) / 12); // fade in at the top, out just above the floor
+    c.beginPath();
+    c.arc(x, f.y, f.r, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+  }
+  c.restore();
+}
+
 // ---- stats panel: fades + slides in on hover (or briefly after a feed), out otherwise ------
 const hud = { value: 0 };
 let hudPeekUntil = 0; // performance.now() ms: show the panel without hover, so a feed's bars can be seen filling
@@ -877,14 +928,16 @@ function renderLoop(t: number) {
   drawFx(portals || tossing);
   stepNotes(petHere);
   stepParticles(dt);
-  if (menu || particles.length || uiDirty) {
+  stepSnow(dt, petHere);
+  if (menu || particles.length || flakes.length || uiDirty) {
     uiCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    drawSnow(uiCtx);
     drawParticles(uiCtx);
     if (menu) drawMenu(uiCtx, menu, (action) =>
       action === "refill" ? game.currency >= balance.refill.cost
       : action === "board" ? game.currency >= balance.board.postCost
       : true);
-    uiDirty = !!menu || particles.length > 0;
+    uiDirty = !!menu || particles.length > 0 || flakes.length > 0;
   }
   if (!springing && !hudMoving && !barsMoving && !portals && !tossing && !swinging && !flinging && !squashing && !menu && !particles.length && !drag && !petState.air && t - lastDraw < 1000 / balance.renderFps) return;
   renderFrame(t, (t - lastDraw) / 1000);
@@ -922,15 +975,10 @@ function renderFrame(t: number, dt: number) {
 }
 
 // ---- click-through except over the pet --------------------------------------------
-// The cursor and the window origin come back in physical pixels at different scales on macOS: the
-// cursor at the primary screen's, the window at its own screen's. With a 1x and a 2x screen they only
-// agree while the pet is on the primary one, so turn each back into points with its own scale.
-let scale = await win.scaleFactor();
-const windowsHost = navigator.userAgent.includes("Windows NT");
-const primaryScale = async () => windowsHost ? scale : (await primaryMonitor().catch(() => null))?.scaleFactor ?? scale;
-let cursorScale = await primaryScale();
+// The native side reports the cursor in the window's own points, so unplugging a screen (which
+// changes the primary screen and the scales under us) can't throw the pet's click target off.
 let ignoring = true;
-let polling = false;
+let pollingSince = 0; // a poll stuck on a call that never answers (mid display change) stops blocking after a second
 
 // ---- the screen changed (display plugged in/out, resolution, scaling, Dock): the native side refits
 // the window, and everything sized or clamped to the old window follows ----
@@ -942,8 +990,7 @@ const onScreenChange = () => (screenQueue = screenQueue.then(fitToScreen, fitToS
 async function fitToScreen() {
   await readInsets();
   refitCanvases();
-  scale = await win.scaleFactor();
-  cursorScale = await primaryScale();
+  await win.setIgnoreCursorEvents(ignoring).catch(() => {}); // the window moved screens: say again whether it takes clicks
   const wasFloor = lastFloor;
   lastFloor = floorY();
   // standing on the floor stays on the floor; anywhere else just gets pulled back on screen
@@ -980,12 +1027,11 @@ function overPet(clientX: number, clientY: number) {
 }
 
 setInterval(async () => {
-  if (polling) return;
-  polling = true;
+  const now = performance.now();
+  if (now - pollingSince < 1000) return;
+  pollingSince = now;
   try {
-    const [cursor, origin] = await Promise.all([cursorPosition(), win.outerPosition()]);
-    const x = cursor.x / cursorScale - origin.x / scale;
-    const y = cursor.y / cursorScale - origin.y / scale;
+    const [x, y] = await invoke<[number, number]>("cursor_in_window");
     const over = overPet(x, y);
     hovered = over;
     const tokenHover = overToken(x, y);
@@ -993,11 +1039,11 @@ setInterval(async () => {
     const shopHover = overShop(x, y) || overPicker(x, y) || overChangelog(x, y);
     const wantInput = over || tokenHover || boardHover || shopHover || panelDragging() || drag !== null || aim !== null || (menu !== null && !menu.closing); // keep mouse events for whole drags
     if (wantInput === ignoring) {
+      await win.setIgnoreCursorEvents(!wantInput); // flip the flag only once it took, so a failed call is retried
       ignoring = !wantInput;
-      await win.setIgnoreCursorEvents(ignoring);
     }
   } finally {
-    polling = false;
+    pollingSince = 0;
   }
 }, 50);
 
@@ -1357,6 +1403,7 @@ if (import.meta.env.DEV) {
   await listen<string>("dev", ({ payload }) => {
     if (payload === "reload") return location.reload();
     if (payload === "say") return say([lines[nextLine++ % lines.length]]);
+    if (payload === "snow") return startFlurry();
     if (payload === "whatsnew") {
       game.seenVersion = ""; // as if just updated from before the changelog existed
       return saveGame(game, Date.now()).then(() => location.reload());

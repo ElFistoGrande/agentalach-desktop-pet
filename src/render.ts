@@ -43,6 +43,7 @@ export interface Outfit {
   ball?: string; // toss token look (theme.token.balls), e.g. a basketball with the jersey
   lashes?: string; // eyelash color, none = no lashes
   text?: Record<string, string>; // theme.text lines the worn items replace
+  snow?: boolean; // a worn item brings the occasional snow flurry
 }
 
 /** A portal as drawn: center, radii and highlight (0..1). Coordinates are in the target canvas. */
