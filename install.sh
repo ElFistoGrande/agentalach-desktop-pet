@@ -50,8 +50,6 @@ SUDO=""
 say "Installing to $DEST..."
 $SUDO rm -rf "$DEST" "$OLD_DEST"
 $SUDO ditto "$MNT/$APP_NAME.app" "$DEST"
-# The app isn't notarized yet: clear the download quarantine so Gatekeeper doesn't block it.
-$SUDO xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
 
 say "Launching $APP_NAME..."
 open "$DEST"

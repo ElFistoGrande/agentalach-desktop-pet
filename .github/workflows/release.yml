@@ -72,7 +72,23 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "Agentalach ${{ github.ref_name }}"
-          releaseBody: "Download the .dmg below to install. Already installed? It updates itself."
+          releaseBody: "Download the .dmg below, open it and drag Agentalach into Applications. Already installed? It updates itself."
           releaseDraft: false
           prerelease: false
           args: --target universal-apple-darwin
+
+      # Tauri notarizes the .app but only signs the .dmg around it, and Gatekeeper rejects an unnotarized
+      # disk image ("Unnotarized Developer ID"). Notarize and staple the .dmg too, then swap it into the
+      # release. The updater downloads the .app.tar.gz, so latest.json is unaffected.
+      - name: Notarize the disk image
+        if: env.APPLE_ID != '' && env.APPLE_PASSWORD != '' && env.APPLE_TEAM_ID != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          dmg=$(ls src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg)
+          xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" \
+            --team-id "$APPLE_TEAM_ID" --wait --timeout 30m
+          xcrun stapler staple "$dmg"
+          spctl -a -t open --context context:primary-signature -vv "$dmg"
+          gh release upload "${{ github.ref_name }}" "$dmg" --clobber

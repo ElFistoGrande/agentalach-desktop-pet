@@ -5,20 +5,18 @@ always-on-top, click-through overlay. Tauri v2 + vanilla TypeScript.
 
 ## Install
 
-In Terminal:
+Download the `.dmg` from the [latest release](https://github.com/IBLabs/agentalach-desktop-pet/releases/latest),
+open it and drag **Agentalach** into Applications. Then open it from Applications. It's signed and
+notarized by Apple, so macOS opens it like any other app.
+
+Or in Terminal:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/IBLabs/agentalach-desktop-pet/main/install.sh | bash
 ```
 
 It downloads the latest release, puts **Agentalach** in Applications (replacing an older copy and
-quitting it if it's running), clears macOS's download quarantine so the un-notarized app opens, and
-launches it. Run it again any time to reinstall.
-
-Or by hand: download the `.dmg` from the [latest release](https://github.com/IBLabs/agentalach-desktop-pet/releases/latest),
-open it and drag **Agentalach** into Applications. The app isn't notarized by Apple yet, so on first
-launch macOS will block it: open **System Settings → Privacy & Security** and click **Open Anyway**
-(or run `xattr -dr com.apple.quarantine "/Applications/Agentalach.app"`). You only do this once.
+quitting it if it's running), and launches it. Run it again any time to reinstall.
 
 After that the pet **updates itself**: it checks for a new release shortly after launch and every
 few hours (`updates` in `balance.json`), downloads it in the background, and restarts into it the
